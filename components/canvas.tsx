@@ -19,29 +19,6 @@ type Action =
   | { type: 'drawing-stop' }
   | { type: 'drawing-move'; x: number; y: number }
 
-let sessionId: string
-
-function getSessionId() {
-  if (!sessionId && typeof crypto?.getRandomValues === 'function') {
-    sessionId = window.crypto
-      .getRandomValues(new Uint32Array(1))[0]
-      .toString(36)
-  }
-
-  return sessionId
-}
-
-function report(state: State) {
-  fetch('/api/report-sketch', {
-    method: 'POST',
-    body: JSON.stringify(state),
-    headers: {
-      'content-type': 'application/json',
-      'x-session-id': getSessionId(),
-    },
-  })
-}
-
 function init() {
   if (typeof window !== 'undefined' && window?.innerWidth <= 600) {
     return {
@@ -79,7 +56,7 @@ function reducer(state: State, action: Action): State {
   }
 
   if (action.type === 'drawing-stop') {
-    const stateUpdate = {
+    return {
       ...state,
       draft: null,
       drawings:
@@ -87,12 +64,6 @@ function reducer(state: State, action: Action): State {
           ? [...state.drawings, state.draft]
           : state.drawings,
     }
-
-    if (state.draft !== null) {
-      report(stateUpdate)
-    }
-
-    return stateUpdate
   }
 
   if (action.type === 'drawing-move') {
