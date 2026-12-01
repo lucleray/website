@@ -3,7 +3,7 @@ import { encodeBase64URL } from '../../lib/b64url'
 
 const reportSketch: NextApiHandler = async (req, res) => {
   const b64sketch = encodeBase64URL(JSON.stringify(req.body))
-  const origin = req.headers.origin ?? 'https://luc.im'
+  const origin = req.headers.origin ?? 'https://lucleray.com'
   const Preview = `${origin}/?sketch=${b64sketch}`
 
   const SessionId =
