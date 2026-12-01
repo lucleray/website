@@ -1,22 +1,27 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { useRouter } from 'next/router'
 
 const hintStyle: React.CSSProperties = {
-  position: 'absolute',
-  // lines up with the text: 24px on small screens, 48px on the others
-  left: 'clamp(24px, calc((100vw - 700px) * 1000), 48px)',
-  bottom: 16,
+  position: 'fixed',
+  right: 16,
+  bottom: 12,
+  zIndex: 2,
   margin: 0,
+  padding: '4px 8px',
+  borderRadius: 4,
+  background: 'rgba(0, 0, 0, 0.7)',
   fontSize: 13,
-  color: 'rgb(110, 110, 110)',
+  fontWeight: 300,
+  color: 'rgb(120, 120, 120)',
   userSelect: 'none',
 }
 
-export function Scene() {
-  const router = useRouter()
+// The page: its text, given as children, and the world floating over it.
+export function Scene({ children }: { children: React.ReactNode }) {
+  const pageRef = useRef<HTMLElement | null>(null)
   const containerRef = useRef<HTMLDivElement | null>(null)
   const resetRef = useRef(() => {})
   const [touched, setTouched] = useState(false)
+  const [finger, setFinger] = useState(false)
 
   useEffect(() => {
     let disposed = false
@@ -24,17 +29,8 @@ export function Scene() {
 
     import('../../lib/ng/world')
       .then(({ createWorld }) =>
-        createWorld(containerRef.current!, {
+        createWorld(containerRef.current!, pageRef.current!, {
           onChange: setTouched,
-          open(href) {
-            if (href.startsWith('/')) {
-              router.push(href)
-              return
-            }
-            const opened = window.open(href, '_blank')
-            if (opened) opened.opener = null
-            else window.location.href = href
-          },
         }),
       )
       .then((world) => {
@@ -43,6 +39,7 @@ export function Scene() {
         dispose = world.dispose
       })
 
+    setFinger(window.matchMedia('(pointer: coarse)').matches)
     const background = document.body.style.background
     document.body.style.background = '#000'
 
@@ -54,19 +51,31 @@ export function Scene() {
   }, [])
 
   return (
-    <div
-      ref={containerRef}
-      style={{
-        position: 'fixed',
-        inset: 0,
-        overflow: 'hidden',
-        background: '#000',
-        touchAction: 'none',
-        userSelect: 'none',
-        WebkitUserSelect: 'none',
-        WebkitTouchCallout: 'none',
-      }}
-    >
+    <>
+      <main
+        ref={pageRef}
+        style={{
+          padding: 'clamp(24px, 4vw, 48px)',
+          paddingBottom: '25vh',
+          color: 'rgb(150, 150, 150)',
+        }}
+      >
+        {children}
+      </main>
+
+      <div
+        ref={containerRef}
+        style={{
+          position: 'fixed',
+          inset: 0,
+          zIndex: 1,
+          overflow: 'hidden',
+          userSelect: 'none',
+          WebkitUserSelect: 'none',
+          WebkitTouchCallout: 'none',
+        }}
+      />
+
       {touched ? (
         <a
           role="button"
@@ -75,7 +84,6 @@ export function Scene() {
             ...hintStyle,
             cursor: 'pointer',
             textDecoration: 'underline',
-            zIndex: 1,
           }}
           onClick={() => resetRef.current()}
           onKeyUp={(event) => {
@@ -85,10 +93,10 @@ export function Scene() {
           reset
         </a>
       ) : (
-        <p style={{ ...hintStyle, pointerEvents: 'none', zIndex: 1 }}>
-          draw something
+        <p style={{ ...hintStyle, pointerEvents: 'none' }}>
+          {finger ? 'swipe sideways to draw' : 'draw something'}
         </p>
       )}
-    </div>
+    </>
   )
 }
