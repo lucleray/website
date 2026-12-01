@@ -27,21 +27,19 @@ export default function FrontEndInterviewPage() {
 
         <p>I wanted to assess 3 main things :</p>
 
-        <p>
-          <ol>
-            <li>
-              <b>Skills:</b> is the candidate able to write clear code to solve
-              a simple problem ?
-            </li>
-            <li>
-              <b>Motivation:</b> is the candidate ready to spend around 1 hour
-              of work for us ?
-            </li>
-            <li>
-              <b>Autonomy:</b> does the candidate ask relevant questions ?
-            </li>
-          </ol>
-        </p>
+        <ol>
+          <li>
+            <b>Skills:</b> is the candidate able to write clear code to solve
+            a simple problem ?
+          </li>
+          <li>
+            <b>Motivation:</b> is the candidate ready to spend around 1 hour
+            of work for us ?
+          </li>
+          <li>
+            <b>Autonomy:</b> does the candidate ask relevant questions ?
+          </li>
+        </ol>
 
         <p>I sent them an email :</p>
 
