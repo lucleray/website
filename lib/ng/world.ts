@@ -1,7 +1,6 @@
 import * as THREE from 'three'
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
 import type { RigidBody } from '@dimforge/rapier3d-compat'
-import { grey } from './colors'
 import { buildDesk } from './desk'
 import type { Sketch } from './sketch'
 
@@ -41,8 +40,12 @@ interface Point {
 }
 
 // `page` holds the text, and an element marked `data-desk` that makes room
-// for the desk.
-export async function createWorld(container: HTMLElement, page: HTMLElement) {
+// for the desk. `size` scales the desk from the size of that room.
+export async function createWorld(
+  container: HTMLElement,
+  page: HTMLElement,
+  size = 1,
+) {
   const RAPIER = await import('@dimforge/rapier3d-compat')
   await RAPIER.init()
   await document.fonts.ready
@@ -73,7 +76,7 @@ export async function createWorld(container: HTMLElement, page: HTMLElement) {
       gl_Position = projectionMatrix * mvPosition;`,
     )
   }
-  const line = new LineMaterial({ color: grey, linewidth: 1.5 })
+  const line = new LineMaterial({ color: 0x999999, linewidth: 1.5 })
 
   const world = new RAPIER.World({ x: 0, y: 0, z: 0 })
   world.lengthUnit = 30
@@ -130,7 +133,8 @@ export async function createWorld(container: HTMLElement, page: HTMLElement) {
     const box = room ? room.getBoundingClientRect() : null
     if (!box || box.width === 0 || box.height === 0) return
 
-    const scale = Math.min(box.width / DESK.width, box.height / DESK.height)
+    const scale =
+      Math.min(box.width / DESK.width, box.height / DESK.height) * size
     const quaternion = new THREE.Quaternion().setFromEuler(
       new THREE.Euler(DESK.pitch, DESK.yaw, 0),
     )
@@ -284,12 +288,19 @@ export async function createWorld(container: HTMLElement, page: HTMLElement) {
     return { x: event.clientX - rect.left, y: event.clientY - rect.top }
   }
 
+  // the controls laid over the page, such as the settings bar, come first
+  function onControl(event: Event) {
+    const target = event.target as Element
+    return Boolean(target.closest && target.closest('[data-control]'))
+  }
+
   function setCursor(cursor: string) {
     document.documentElement.style.cursor = cursor
   }
 
   function onPointerDown(event: PointerEvent) {
-    if (grab || (event.pointerType === 'mouse' && event.button !== 0)) return
+    if (grab || onControl(event)) return
+    if (event.pointerType === 'mouse' && event.button !== 0) return
     const point = locate(event)
     const hit = pick(point)
     if (!hit) return
@@ -333,6 +344,7 @@ export async function createWorld(container: HTMLElement, page: HTMLElement) {
 
   // a finger that lands on a piece moves it, instead of scrolling the page
   function onTouchStart(event: TouchEvent) {
+    if (onControl(event)) return
     if (event.touches.length === 1 && pick(locate(event.touches[0]))) {
       event.preventDefault()
     }
@@ -341,7 +353,8 @@ export async function createWorld(container: HTMLElement, page: HTMLElement) {
   function onPointerMove(event: PointerEvent) {
     const point = locate(event)
     if (!grab) {
-      if (event.pointerType === 'mouse') hover = point
+      if (event.pointerType === 'mouse') hover = onControl(event) ? null : point
+      if (hover === null) setCursor('')
     } else if (event.pointerId === pointer) {
       grab.at = point
     }
@@ -458,6 +471,18 @@ export async function createWorld(container: HTMLElement, page: HTMLElement) {
   frame = requestAnimationFrame(tick)
 
   return {
+    // the color of the lines, and the one of the background they are on
+    setColors(ink: string, background: string) {
+      line.color.set(ink)
+      fill.color.set(background)
+      dirty = true
+    },
+    setDeskSize(value: number) {
+      if (value === size) return
+      size = value
+      build()
+      dirty = true
+    },
     dispose() {
       cancelAnimationFrame(frame)
       observer.disconnect()
