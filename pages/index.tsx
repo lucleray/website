@@ -1,5 +1,6 @@
 import React from 'react'
 import Head from 'next/head'
+import { track } from '@vercel/analytics'
 
 import { Scene } from '../components/scene'
 
@@ -41,12 +42,16 @@ const desk: React.CSSProperties = {
 }
 
 function Out({ href, children }: { href: string; children: React.ReactNode }) {
+  // a middle click opens the link too, without a click
+  const onClick = () => track('link_clicked', { link: new URL(href).hostname })
   return (
     <a
       style={{ color: 'inherit' }}
       target="_blank"
       rel="noreferrer"
       href={href}
+      onClick={onClick}
+      onAuxClick={onClick}
     >
       {children}
     </a>
