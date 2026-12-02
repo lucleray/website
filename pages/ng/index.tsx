@@ -78,12 +78,18 @@ export default function NgPage() {
             with XHTML, Notepad++ and EasyPHP.
           </p>
 
-          <p style={{ ...paragraph, marginBottom: 0 }}>
+          <p style={paragraph}>
             Previously, I cofounded{' '}
             <Out href="https://sequence.work">Sequence</Out> and worked at{' '}
             <Out href="https://supahands.com">Supahands</Out>,{' '}
             <Out href="https://worldline.com/">Worldline</Out> and{' '}
             <Out href="https://contentsquare.com">Content-Square</Out>.
+          </p>
+
+          <p style={{ ...paragraph, marginBottom: 0 }}>
+            Find me on <Out href="https://x.com/lucleray">X (Twitter)</Out>,{' '}
+            <Out href="https://github.com/lucleray">GitHub</Out>, and{' '}
+            <Out href="https://www.linkedin.com/in/lucleray">LinkedIn</Out>.
           </p>
         </div>
 
