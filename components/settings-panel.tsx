@@ -20,7 +20,7 @@ import {
   Theme,
   themeOf,
   themes,
-} from '../../lib/ng/settings'
+} from '../lib/settings'
 import styles from './settings-panel.module.css'
 
 interface Props {

@@ -112,7 +112,7 @@ export function buildDesk(scale: number) {
 
     // the real one, seen from above: its top is the right end of the rug
     picture(
-      '/assets/ng/carpet.jpg',
+      '/assets/desk/carpet.jpg',
       [
         [1.25, 0.022, -0.79],
         [1.25, 0.022, 0.89],

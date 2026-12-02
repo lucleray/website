@@ -1,9 +1,16 @@
 {
-  "routes": [
+  "headers": [
     {
-      "src": "/assets/(.*)",
-      "headers": { "cache-control": "max-age=604800" },
-      "dest": "/assets/$1"
+      "source": "/assets/(.*)",
+      "headers": [{ "key": "cache-control", "value": "max-age=604800" }]
     }
+  ],
+  "redirects": [
+    { "source": "/ng", "destination": "/", "permanent": false },
+    { "source": "/work", "destination": "/", "permanent": false },
+    { "source": "/work/:path*", "destination": "/", "permanent": false },
+    { "source": "/articles", "destination": "/", "permanent": false },
+    { "source": "/photos", "destination": "/", "permanent": false },
+    { "source": "/links", "destination": "/", "permanent": false }
   ]
 }

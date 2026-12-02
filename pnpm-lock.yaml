@@ -17,9 +17,6 @@ importers:
       '@vercel/speed-insights':
         specifier: 1.2.0
         version: 1.2.0(next@16.4.6(@types/node@24.1.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
-      country-emoji:
-        specifier: 1.5.0
-        version: 1.5.0
       next:
         specifier: 16.4.6
         version: 16.4.6(@types/node@24.1.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -315,9 +312,6 @@ packages:
   client-only@0.0.1:
     resolution: {integrity: sha512-IV3Ou0jSMzZrd3pZ48nLkT9DA7Ag1pnPzaiQhpW7c3RbcqqzvzzVu+L8gfqMp/8IM2MQtSiqaCxrrcfu8I8rMA==}
 
-  country-emoji@1.5.0:
-    resolution: {integrity: sha512-aLAFkrOR0mp1+Moi/G282smnAm3hybQOkhnu5e3NR1pj/LclN2qaJlcQ1zK0K6pQmRBdkddgVboeEa5UIU/Wcg==}
-
   csstype@3.2.4:
     resolution: {integrity: sha512-PoKaoPzQapnEoqUSnHx1u6W6ku8CVEgKsnpmmzU3m1nwkidpPBQ8V/Zq2+bWNrsOKoKLwTGdbx6xF7BXP1zLVQ==}
 
@@ -609,8 +603,6 @@ snapshots:
   caniuse-lite@1.0.30001726: {}
 
   client-only@0.0.1: {}
-
-  country-emoji@1.5.0: {}
 
   csstype@3.2.4: {}
 

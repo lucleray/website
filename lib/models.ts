@@ -137,7 +137,7 @@ export function table(): Part[] {
   const parts: Part[] = [
     {
       geometry: top,
-      surface: { photo: '/assets/ng/oak.jpg', tiled: true, lit: true },
+      surface: { photo: '/assets/desk/oak.jpg', tiled: true, lit: true },
     },
     colored(box(0, 0.7, 0, 1.2, 0.04, 0.06), FRAME),
     colored(box(0.5, 0.705, 0.37, 0.16, 0.03, 0.05), BLACK),
@@ -157,11 +157,11 @@ export function screen(): Part[] {
   return [
     {
       geometry: front,
-      surface: { photo: '/assets/ng/screen.jpg', glow: true },
+      surface: { photo: '/assets/desk/screen.jpg', glow: true },
     },
     {
       geometry: page,
-      surface: { photo: '/assets/ng/site.jpg', glow: true },
+      surface: { photo: '/assets/desk/site.jpg', glow: true },
     },
     colored(box(0, 1.07, -0.2, 0.68, 0.407, 0.03), BLACK),
     colored(box(0, 0.9, -0.235, 0.045, 0.25, 0.03), BLACK),
@@ -342,7 +342,7 @@ export function coffee(): Part[] {
     colored(squares, COBALT),
     {
       geometry: top.rotateX(-Math.PI / 2).translate(x, y + 0.066, z),
-      surface: { photo: '/assets/ng/coffee.jpg' },
+      surface: { photo: '/assets/desk/coffee.jpg' },
     },
   ]
 }
@@ -396,7 +396,7 @@ export function detector(): Part[] {
     colored(lean(slab(0.082, 0.082, 0.024, 0.012)), WHITE),
     {
       geometry: lean(front.translate(0, 0, 0.0123)),
-      surface: { photo: '/assets/ng/detector.jpg' },
+      surface: { photo: '/assets/desk/detector.jpg' },
     },
   ]
 }
@@ -539,7 +539,7 @@ export function plant(): Part[] {
     )
     parts.push({
       geometry,
-      surface: { photo: '/assets/ng/leaf.jpg', cutout: true },
+      surface: { photo: '/assets/desk/leaf.jpg', cutout: true },
       sway,
     })
   })

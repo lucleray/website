@@ -6,7 +6,7 @@ import {
   Source_Serif_4,
 } from 'next/font/google'
 
-import type { FontName } from '../../lib/ng/settings'
+import type { FontName } from '../lib/settings'
 
 // The serif fonts to try. They are served by the site, and a browser only
 // downloads the one it shows. Fraunces, the default one, is there from the

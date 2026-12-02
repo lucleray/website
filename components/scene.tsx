@@ -7,13 +7,11 @@ import {
   saveSettings,
   Settings,
   themeOf,
-} from '../../lib/ng/settings'
+} from '../lib/settings'
 import { fontFamilies, fontVariables } from './fonts'
 import { SettingsButton, SettingsPanel } from './settings-panel'
 
-type World = Awaited<
-  ReturnType<typeof import('../../lib/ng/world').createWorld>
->
+type World = Awaited<ReturnType<typeof import('../lib/world').createWorld>>
 
 // The page: its text, given as children, and the world floating over it.
 export function Scene({ children }: { children: React.ReactNode }) {
@@ -35,7 +33,7 @@ export function Scene({ children }: { children: React.ReactNode }) {
       setOpen(true)
     }
 
-    import('../../lib/ng/world')
+    import('../lib/world')
       .then(({ createWorld }) =>
         createWorld(
           containerRef.current!,
