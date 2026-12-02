@@ -69,7 +69,7 @@ export default function Document() {
         <meta property="og:image:height" content="630" />
         <meta
           property="og:image:alt"
-          content="Hi, I'm Luc Leray, next to a 3D model of my desk"
+          content="A 3D model of my desk, on its carpet"
         />
         <meta property="og:type" content="website" />
         <meta name="twitter:card" content="summary_large_image" />
