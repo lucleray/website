@@ -63,9 +63,7 @@ export default function NgPage() {
 
       <div style={layout}>
         <div style={text}>
-          <h1 style={paragraph}>
-            Hi, I'm <Out href="https://twitter.com/lucleray">@lucleray</Out>
-          </h1>
+          <h1 style={paragraph}>Hi, I'm Luc Leray</h1>
 
           <p style={paragraph}>
             I'm a french software engineer working at{' '}
