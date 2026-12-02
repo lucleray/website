@@ -25,7 +25,7 @@ export const themes: Record<string, Theme> = {
   'dark-red': {
     label: 'Dark red',
     background: '#191515',
-    text: '#c2a6a3',
+    text: '#f2e5e3',
     lines: '#bababa',
   },
 }
@@ -99,7 +99,7 @@ export const defaults: Settings = {
   hidden: [],
   desk: 1.5,
   lamp: true,
-  gravity: 0.5,
+  gravity: 0,
 }
 export const deskSizes = { min: 0.5, max: 1.6 }
 export const weights = { min: 200, max: 800 }
@@ -152,7 +152,7 @@ export function removeTheme(settings: Settings): Settings {
   return { ...settings, theme: defaults.theme, custom }
 }
 
-const KEY = 'ng-settings'
+const KEY = 'ng-settings-2'
 const color = (value: unknown) =>
   typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value)
 
