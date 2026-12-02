@@ -42,9 +42,6 @@ importers:
       '@types/three':
         specifier: 0.187.0
         version: 0.187.0
-      opentype.js:
-        specifier: 2.0.0
-        version: 2.0.0
       prettier:
         specifier: 3.6.2
         version: 3.6.2
@@ -360,10 +357,6 @@ packages:
       sass:
         optional: true
 
-  opentype.js@2.0.0:
-    resolution: {integrity: sha512-kCyjv6xdDY1W/jLWZ/L3QhhTlKUqDZMQ5+Jdlw12b3dXkKNpYBqqlMMj0YDQPShWFTMwgZI1hG14kN3XUDSg/A==}
-    hasBin: true
-
   picocolors@1.1.1:
     resolution: {integrity: sha512-xceH2snhtb5M9liqDsmEw56le376mTZkEX/jEb/RxNFyegNul7eNslCXP9FDj/Lcu0X8KEyMceP2ntpaHrDEVA==}
 
@@ -654,8 +647,6 @@ snapshots:
       - '@babel/core'
       - '@types/node'
       - babel-plugin-macros
-
-  opentype.js@2.0.0: {}
 
   picocolors@1.1.1: {}
 

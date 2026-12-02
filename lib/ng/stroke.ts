@@ -1,7 +1,8 @@
 import * as THREE from 'three'
 import { Sketch } from './sketch'
 
-const RIBBON = { half: 3, depth: 22 }
+// how deep the line of an open stroke is, in pixels
+const DEPTH = 22
 
 // Ramer-Douglas-Peucker: drops the points that do not change the shape
 function simplify(points: THREE.Vector2[], tolerance: number) {
@@ -80,7 +81,7 @@ function box(points: THREE.Vector2[], depth: number) {
 }
 
 // Turns a stroke drawn on a plane into a 3D piece: a closed stroke becomes a
-// solid of that shape, an open one becomes a bent ribbon.
+// solid of that shape, an open one becomes a line with some depth.
 export function strokeToSketch(stroke: THREE.Vector2[]) {
   let points = simplify(stroke, 1)
 
@@ -117,59 +118,6 @@ export function strokeToSketch(stroke: THREE.Vector2[]) {
     return sketch
   }
 
-  const { half, depth } = RIBBON
-  const left: THREE.Vector2[] = []
-  const right: THREE.Vector2[] = []
-
-  points.forEach((point, i) => {
-    const before =
-      i > 0
-        ? point
-            .clone()
-            .sub(points[i - 1])
-            .normalize()
-        : null
-    const after =
-      i < points.length - 1
-        ? points[i + 1].clone().sub(point).normalize()
-        : null
-    const direction = after || before
-    const tangent =
-      before && after ? before.clone().add(after) : direction.clone()
-    if (tangent.lengthSq() < 1e-6) tangent.copy(direction)
-    tangent.normalize()
-
-    // widen the corners so that the ribbon keeps its width around them
-    const width = half / Math.max(tangent.dot(direction), 0.5)
-    const normal = new THREE.Vector2(-tangent.y, tangent.x).multiplyScalar(
-      width,
-    )
-    left.push(point.clone().add(normal))
-    right.push(point.clone().sub(normal))
-
-    if (after) {
-      const next = points[i + 1]
-      const side = new THREE.Vector2(-after.y, after.x).multiplyScalar(half)
-      sketch.hulls.push(
-        box(
-          [
-            point.clone().add(side),
-            point.clone().sub(side),
-            next.clone().sub(side),
-            next.clone().add(side),
-          ],
-          depth,
-        ),
-      )
-    }
-  })
-
-  sketch.prism(
-    left.concat(right.reverse()),
-    -depth / 2,
-    depth / 2,
-    undefined,
-    false,
-  )
+  sketch.band(points, -DEPTH / 2, DEPTH / 2)
   return sketch
 }

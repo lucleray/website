@@ -4,7 +4,7 @@ import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js'
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
-// one closed outline of a prism: its outside, or one of its holes
+// one outline: the outside of a prism, one of its holes, or a band
 interface Ring {
   points: THREE.Vector2[]
   normals: THREE.Vector2[]
@@ -20,6 +20,8 @@ const SMOOTH = Math.cos((30 * Math.PI) / 180)
 // how a line is drawn by hand: in short steps, never quite straight, and a
 // little too far past the corners. In pixels.
 const HAND = { step: 8, shake: 1, past: 2.5 }
+// half the thickness a band collides with, in pixels
+const GRIP = 3.5
 
 const local = new THREE.Vector3()
 const eye = new THREE.Vector3()
@@ -63,6 +65,8 @@ export class Sketch {
       depth: z1 - z0,
       bevelEnabled: false,
     })
+    fill.deleteAttribute('normal')
+    fill.deleteAttribute('uv')
     fill.translate(0, 0, z0)
     fill.applyMatrix4(matrix)
     this.fills.push(fill)
@@ -112,6 +116,68 @@ export class Sketch {
           .toArray(hull, hull.length)
       })
       this.hulls.push(new Float32Array(hull))
+    }
+  }
+
+  // A line with some depth, like a strip of paper standing on its edge: from
+  // the front it is a stroke of the pen.
+  band(points: THREE.Vector2[], z0: number, z1: number) {
+    const count = points.length
+    const at = (i: number, z: number) =>
+      new THREE.Vector3(points[i].x, points[i].y, z)
+    const positions: number[] = []
+    const normals: THREE.Vector2[] = []
+
+    for (let i = 0; i < count - 1; i++) {
+      const a = points[i]
+      const b = points[i + 1]
+      positions.push(a.x, a.y, z0, b.x, b.y, z0, b.x, b.y, z1)
+      positions.push(a.x, a.y, z0, b.x, b.y, z1, a.x, a.y, z1)
+
+      const normal = new THREE.Vector2(b.y - a.y, a.x - b.x).normalize()
+      normals.push(normal)
+
+      // it collides, and is grabbed, as something thicker than it looks
+      const x = normal.x * GRIP
+      const y = normal.y * GRIP
+      const hull: number[] = []
+      ;[z0, z1].forEach((z) => {
+        hull.push(a.x + x, a.y + y, z, a.x - x, a.y - y, z)
+        hull.push(b.x + x, b.y + y, z, b.x - x, b.y - y, z)
+      })
+      this.hulls.push(new Float32Array(hull))
+    }
+
+    const fill = new THREE.BufferGeometry()
+    fill.setAttribute(
+      'position',
+      new THREE.Float32BufferAttribute(positions, 3),
+    )
+    this.fills.push(fill)
+
+    this.stroke(points.map((_, i) => at(i, z0)))
+    this.stroke(points.map((_, i) => at(i, z1)))
+
+    const smooth: number[] = []
+    for (let i = 0; i < count; i++) {
+      const end = i === 0 || i === count - 1
+      if (end || normals[i - 1].dot(normals[i]) < SMOOTH) {
+        this.stroke([at(i, z0), at(i, z1)])
+      } else {
+        smooth.push(i)
+      }
+    }
+    if (smooth.length > 0) {
+      const matrix = new THREE.Matrix4()
+      this.rings.push({
+        points,
+        normals,
+        z0,
+        z1,
+        matrix,
+        inverse: matrix,
+        smooth,
+      })
     }
   }
 

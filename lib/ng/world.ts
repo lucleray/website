@@ -3,9 +3,9 @@ import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
 import type { RigidBody } from '@dimforge/rapier3d-compat'
 import { grey } from './colors'
 import { drawings } from './drawings'
+import { write } from './hand'
 import { Sketch } from './sketch'
 import { strokeToSketch } from './stroke'
-import { letterHull, letterOutlines } from './text'
 
 // The world is measured in CSS pixels and laid over the page: its origin is
 // the top left corner of the page, the plane z = 0 lines up with the screen
@@ -71,8 +71,8 @@ const clamp = (value: number, min: number, max: number) =>
   Math.min(Math.max(value, min), max)
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 
-// `page` holds the text. In it, the elements marked `data-letter` become
-// floating letters and the ones marked `data-object` make room for a drawing.
+// `page` holds the text. In it, the elements marked `data-write` are blanks
+// filled in by hand and the ones marked `data-object` make room for a drawing.
 export async function createWorld(
   container: HTMLElement,
   page: HTMLElement,
@@ -202,37 +202,47 @@ export async function createWorld(
     })
   }
 
-  // a floating letter, its baseline starting at (x, y) on the page
-  function addLetter(
-    char: string,
-    size: number,
-    x: number,
-    y: number,
-    cell: number,
-  ) {
-    const depth = size * 0.22
-    const sketch = new Sketch(Math.min(size / 60, 1))
-    letterOutlines(char, size).forEach(({ outline, holes }) => {
-      sketch.prism(outline, -depth / 2, depth / 2, undefined, false, holes)
-    })
+  // Writes a word by hand, in letters `size` tall standing on the line that
+  // starts at (x, y) on the page. Each letter is a floating piece.
+  function addWriting(text: string, size: number, x: number, y: number) {
+    const depth = size * 0.2
 
-    addItem(
-      sketch.build(fill, line),
-      [letterHull(char, size, depth, cell)],
-      {
-        position: new THREE.Vector3(x, -y, 0),
-        quaternion: new THREE.Quaternion(),
-      },
-      {
-        sketch,
-        float: {
-          seed: items.length * 1.7,
-          drift: size * 0.12,
-          turn: 0.5,
-          radius: size * 0.35,
+    write(text).letters.forEach(({ letter, x: start }, i) => {
+      const sketch = new Sketch()
+      letter.strokes.forEach((stroke) => {
+        const points = stroke.points.map(
+          ([u, v]) => new THREE.Vector2(u * size, v * size),
+        )
+        const path = stroke.curve
+          ? new THREE.SplineCurve(points).getPoints(24)
+          : points
+        sketch.band(path, -depth / 2, depth / 2)
+      })
+
+      // no two letters stand quite the same way
+      const position = new THREE.Vector3(
+        x + start * size,
+        -y + size * 0.03 * Math.sin(i * 1.7),
+        0,
+      )
+      const quaternion = new THREE.Quaternion().setFromEuler(
+        new THREE.Euler(0, 0, 0.05 * Math.sin(i * 2.3)),
+      )
+      addItem(
+        sketch.build(fill, line),
+        sketch.hulls,
+        { position, quaternion },
+        {
+          sketch,
+          float: {
+            seed: items.length * 1.7,
+            drift: size * 0.08,
+            turn: 0.45,
+            radius: size * 0.35,
+          },
         },
-      },
-    )
+      )
+    })
   }
 
   // places a drawing in the middle of a rectangle of the page
@@ -288,22 +298,19 @@ export async function createWorld(
     const left = window.scrollX
     const top = window.scrollY
 
-    const letters = page.querySelectorAll<HTMLElement>('[data-letter]')
-    for (let i = 0; i < letters.length; i++) {
-      const box = letters[i].getBoundingClientRect()
-      // the empty element at the end of the letter sits on its baseline
-      const baseline =
-        letters[i].firstElementChild.getBoundingClientRect().bottom
-      const size = parseFloat(getComputedStyle(letters[i]).fontSize)
-      addLetter(
-        letters[i].textContent,
+    // a blank of the page, as tall as the letters written on its line
+    const blanks = page.querySelectorAll<HTMLElement>('[data-write]')
+    for (let i = 0; i < blanks.length; i++) {
+      const box = blanks[i].getBoundingClientRect()
+      const size = blanks[i].clientHeight
+      addWriting(
+        blanks[i].dataset.write,
         size,
-        box.left + left,
-        baseline + top,
-        box.width,
+        box.left + left + size * 0.2,
+        box.top + top + size * 0.92,
       )
-      // the letter in the page leaves its place to the floating one
-      letters[i].style.opacity = '0'
+      // the world wrote it: the page does not have to
+      blanks[i].style.color = 'transparent'
     }
 
     const slots = page.querySelectorAll<HTMLElement>('[data-object]')
