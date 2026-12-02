@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import Head from 'next/head'
+import { track } from '@vercel/analytics'
 
 import {
   defaults,
@@ -28,6 +29,7 @@ export function Scene({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let disposed = false
+    const grabbed = new Set<string>()
     setSettings(loadSettings())
     if (new URLSearchParams(window.location.search).has('settings')) {
       setOpen(true)
@@ -40,7 +42,13 @@ export function Scene({ children }: { children: React.ReactNode }) {
           pageRef.current!,
           settingsRef.current.desk,
           settingsRef.current.hidden,
-          () => setPlayed(true),
+          (name) => {
+            setPlayed(true)
+            // each object is counted once a visit
+            if (grabbed.has(name)) return
+            grabbed.add(name)
+            track('play_with_object', { object: name })
+          },
         ),
       )
       .then((world) => {
@@ -96,6 +104,10 @@ export function Scene({ children }: { children: React.ReactNode }) {
     world.setGravity(settings.gravity)
     world.setSpeed(settings.speed)
   }, [settings])
+
+  useEffect(() => {
+    if (open) track('settings_opened')
+  }, [open])
 
   function change(next: Settings) {
     setSettings(next)
