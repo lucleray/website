@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
-import type { RigidBody } from '@dimforge/rapier3d-compat'
+import type { RigidBody } from '@dimforge/rapier3d'
 import { buildDesk } from './desk'
 import type { Materials, Sketch, Style, Surface } from './sketch'
 
@@ -61,8 +61,7 @@ export async function createWorld(
   hidden: string[] = [],
   onGrab = (name: string) => {},
 ) {
-  const RAPIER = await import('@dimforge/rapier3d-compat')
-  await RAPIER.init()
+  const RAPIER = await import('@dimforge/rapier3d')
   await document.fonts.ready
 
   // a phone has small enough pixels to do without smoothing the edges
