@@ -106,8 +106,9 @@ export function Scene({ children }: { children: React.ReactNode }) {
     <div className={fontVariables}>
       <Head>
         <meta name="theme-color" content={theme.background} />
-        {/* the page has its background before anything else shows */}
-        <style>{`body { background: ${theme.background}; }`}</style>
+        {/* The page has its background before anything else shows. It wins
+            over the one of the rest of the site, which comes after it. */}
+        <style>{`html, body { background: ${theme.background} !important; }`}</style>
       </Head>
 
       {/* the world is laid over the page, and scrolls with it */}
