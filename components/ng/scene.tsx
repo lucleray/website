@@ -43,9 +43,7 @@ export function Scene({ children }: { children: React.ReactNode }) {
           inset: 0,
           zIndex: 1,
           overflow: 'hidden',
-          userSelect: 'none',
-          WebkitUserSelect: 'none',
-          WebkitTouchCallout: 'none',
+          pointerEvents: 'none',
         }}
       />
     </>

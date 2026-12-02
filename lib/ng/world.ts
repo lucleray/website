@@ -16,8 +16,6 @@ const DRAG = 0.5
 const GRAB = { stiffness: 140, damping: 22, spin: 4 }
 // how far pieces can drift to the front or to the back
 const DEPTH = 350
-// how far a pointer can move, in pixels, and still count as a click
-const CLICK = 6
 // how long the pieces stay where they were left, and how long they take to
 // go back to their place, in milliseconds
 const REST = 4000
@@ -42,8 +40,6 @@ interface Point {
   y: number
 }
 
-const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
-
 // `page` holds the text, and an element marked `data-desk` that makes room
 // for the desk.
 export async function createWorld(container: HTMLElement, page: HTMLElement) {
@@ -55,7 +51,9 @@ export async function createWorld(container: HTMLElement, page: HTMLElement) {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
   renderer.setClearColor(0x000000, 0)
   const canvas = renderer.domElement
-  canvas.style.cssText = 'display:block;touch-action:pan-y'
+  // the page stays usable through the world: it only catches the pointers
+  // that land on a piece of the desk
+  canvas.style.cssText = 'display:block;pointer-events:none'
   container.appendChild(canvas)
 
   const scene = new THREE.Scene()
@@ -97,7 +95,7 @@ export async function createWorld(container: HTMLElement, page: HTMLElement) {
   let returning = 0
 
   let hover: Point | null = null
-  let press: { id: number; start: Point; travel: number } | null = null
+  let pointer: number | null = null
   let grab: {
     item: Item
     local: THREE.Vector3
@@ -206,16 +204,6 @@ export async function createWorld(container: HTMLElement, page: HTMLElement) {
     }
   }
 
-  // the link of the page that is behind a point of the screen
-  function linkAt(point: Point) {
-    const elements = document.elementsFromPoint(point.x, point.y)
-    for (let i = 0; i < elements.length; i++) {
-      const link = elements[i].closest('a[href]')
-      if (link) return link as HTMLElement
-    }
-    return null
-  }
-
   function sync(item: Item) {
     const position = item.body.translation()
     const rotation = item.body.rotation()
@@ -291,25 +279,30 @@ export async function createWorld(container: HTMLElement, page: HTMLElement) {
     moved = false
   }
 
-  function locate(event: PointerEvent): Point {
+  function locate(event: PointerEvent | Touch): Point {
     const rect = canvas.getBoundingClientRect()
     return { x: event.clientX - rect.left, y: event.clientY - rect.top }
   }
 
+  function setCursor(cursor: string) {
+    document.documentElement.style.cursor = cursor
+  }
+
   function onPointerDown(event: PointerEvent) {
-    if (press || (event.pointerType === 'mouse' && event.button !== 0)) return
+    if (grab || (event.pointerType === 'mouse' && event.button !== 0)) return
     const point = locate(event)
-    press = { id: event.pointerId, start: point, travel: 0 }
-    canvas.setPointerCapture(event.pointerId)
+    const hit = pick(point)
+    if (!hit) return
+
+    // the page does not select text or scroll while a piece is held
+    event.preventDefault()
+    pointer = event.pointerId
 
     // a piece can be caught on its way back
     if (returning) {
       settle((item) => item.object)
       letGo = performance.now()
     }
-
-    const hit = pick(point)
-    if (!hit) return
 
     const body = hit.item.body
     const rotation = body.rotation()
@@ -334,40 +327,33 @@ export async function createWorld(container: HTMLElement, page: HTMLElement) {
       at: point,
     }
     body.setAngularDamping(GRAB.spin)
-    canvas.style.cursor = 'grabbing'
+    setCursor('grabbing')
     moved = true
   }
 
   // a finger that lands on a piece moves it, instead of scrolling the page
   function onTouchStart(event: TouchEvent) {
-    if (grab) event.preventDefault()
+    if (event.touches.length === 1 && pick(locate(event.touches[0]))) {
+      event.preventDefault()
+    }
   }
 
   function onPointerMove(event: PointerEvent) {
     const point = locate(event)
-    if (!press) {
-      hover = point
-    } else if (press.id === event.pointerId) {
-      press.travel = Math.max(press.travel, distance(point, press.start))
-      if (grab) grab.at = point
+    if (!grab) {
+      if (event.pointerType === 'mouse') hover = point
+    } else if (event.pointerId === pointer) {
+      grab.at = point
     }
   }
 
   function onPointerUp(event: PointerEvent) {
-    if (!press || press.id !== event.pointerId) return
-    const { start, travel } = press
-    press = null
-
-    if (grab) {
-      grab.item.body.setAngularDamping(DRAG)
-      grab = null
-      canvas.style.cursor = ''
-      letGo = performance.now()
-    } else if (event.type === 'pointerup' && travel <= CLICK) {
-      // a click next to the desk goes to the link behind, if any
-      const link = linkAt(start)
-      if (link) link.click()
-    }
+    if (!grab || event.pointerId !== pointer) return
+    grab.item.body.setAngularDamping(DRAG)
+    grab = null
+    pointer = null
+    setCursor('')
+    letGo = performance.now()
   }
 
   function tick(now: number) {
@@ -422,11 +408,7 @@ export async function createWorld(container: HTMLElement, page: HTMLElement) {
     }
 
     if (hover) {
-      canvas.style.cursor = pick(hover)
-        ? 'grab'
-        : linkAt(hover)
-          ? 'pointer'
-          : ''
+      setCursor(pick(hover) ? 'grab' : '')
       hover = null
     }
 
@@ -468,17 +450,23 @@ export async function createWorld(container: HTMLElement, page: HTMLElement) {
   observer.observe(page)
   resize()
 
-  canvas.addEventListener('pointerdown', onPointerDown)
-  canvas.addEventListener('pointermove', onPointerMove)
-  canvas.addEventListener('pointerup', onPointerUp)
-  canvas.addEventListener('pointercancel', onPointerUp)
-  canvas.addEventListener('touchstart', onTouchStart, { passive: false })
+  window.addEventListener('pointerdown', onPointerDown)
+  window.addEventListener('pointermove', onPointerMove)
+  window.addEventListener('pointerup', onPointerUp)
+  window.addEventListener('pointercancel', onPointerUp)
+  window.addEventListener('touchstart', onTouchStart, { passive: false })
   frame = requestAnimationFrame(tick)
 
   return {
     dispose() {
       cancelAnimationFrame(frame)
       observer.disconnect()
+      window.removeEventListener('pointerdown', onPointerDown)
+      window.removeEventListener('pointermove', onPointerMove)
+      window.removeEventListener('pointerup', onPointerUp)
+      window.removeEventListener('pointercancel', onPointerUp)
+      window.removeEventListener('touchstart', onTouchStart)
+      setCursor('')
       items.forEach(discard)
       renderer.dispose()
       world.free()
