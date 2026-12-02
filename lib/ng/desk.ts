@@ -1,29 +1,5 @@
 import * as THREE from 'three'
-import { Sketch } from './sketch'
-
-type Point = [number, number, number]
-
-interface Tools {
-  box(
-    x: number,
-    y: number,
-    z: number,
-    w: number,
-    h: number,
-    d: number,
-    tilt?: number,
-  ): THREE.Matrix4
-  cylinder(
-    x: number,
-    y: number,
-    z: number,
-    radius: number,
-    height: number,
-  ): void
-  line(points: Point[], closed?: boolean): void
-  sketch: Sketch
-  at(x: number, y: number, z: number): THREE.Vector3
-}
+import { Point, createPieces } from './pieces'
 
 const APPLE: [number, number][] = [
   [0, 0.27],
@@ -57,68 +33,7 @@ const LEAF: [number, number][] = [
 // My desk, in meters: x runs along the table, y goes up and z comes to the
 // front. Each piece is a separate rigid body, placed around its own origin.
 export function buildDesk(scale: number) {
-  const pieces: { sketch: Sketch; origin: THREE.Vector3 }[] = []
-
-  function piece(origin: Point, build: (tools: Tools) => void) {
-    const sketch = new Sketch()
-    const at = (x: number, y: number, z: number) =>
-      new THREE.Vector3(
-        x - origin[0],
-        y - origin[1],
-        z - origin[2],
-      ).multiplyScalar(scale)
-
-    build({
-      sketch,
-      at,
-      box(x, y, z, w, h, d, tilt = 0) {
-        const matrix = new THREE.Matrix4()
-          .makeRotationX(tilt)
-          .setPosition(at(x, y, z))
-        const a = (w * scale) / 2
-        const b = (h * scale) / 2
-        const contour = [
-          [-a, -b],
-          [a, -b],
-          [a, b],
-          [-a, b],
-        ].map(([u, v]) => new THREE.Vector2(u, v))
-        sketch.prism(contour, (-d * scale) / 2, (d * scale) / 2, matrix)
-        return matrix
-      },
-      cylinder(x, y, z, radius, height) {
-        const contour: THREE.Vector2[] = []
-        for (let i = 0; i < 32; i++) {
-          const angle = (i / 32) * Math.PI * 2
-          contour.push(
-            new THREE.Vector2(Math.cos(angle), Math.sin(angle)).multiplyScalar(
-              radius * scale,
-            ),
-          )
-        }
-        const matrix = new THREE.Matrix4()
-          .makeRotationX(-Math.PI / 2)
-          .setPosition(at(x, y, z))
-        sketch.prism(
-          contour,
-          (-height * scale) / 2,
-          (height * scale) / 2,
-          matrix,
-        )
-      },
-      line(points, closed) {
-        sketch.line(
-          points.map((p) => at(p[0], p[1], p[2])),
-          closed,
-        )
-      },
-    })
-
-    pieces.push({
-      sketch,
-      origin: new THREE.Vector3(...origin).multiplyScalar(scale),
-    })
-  }
+  const { pieces, piece } = createPieces(scale)
 
   // rug
   piece([0, 0.01, 0.05], ({ box, line }) => {

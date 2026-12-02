@@ -1,10 +1,11 @@
 import * as THREE from 'three'
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
 import type { RigidBody } from '@dimforge/rapier3d-compat'
-import { buildDesk } from './desk'
-import type { Sketch } from './sketch'
+import { grey } from './colors'
+import { drawings } from './drawings'
+import { Sketch } from './sketch'
 import { strokeToSketch } from './stroke'
-import { letterAdvance, letterGeometry, letterHull } from './text'
+import { letterHull, letterOutlines } from './text'
 
 // The world is measured in CSS pixels and laid over the page: its origin is
 // the top left corner of the page, the plane z = 0 lines up with the screen
@@ -22,7 +23,6 @@ const DEPTH = 350
 // how far a pointer can move, in pixels, and still count as a click
 const CLICK = 6
 const RESET_TIME = 600
-const DESK = { pitch: 0.6, yaw: 0.44, width: 3.5, height: 2.9 }
 
 interface Pose {
   position: THREE.Vector3
@@ -72,7 +72,7 @@ const clamp = (value: number, min: number, max: number) =>
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 
 // `page` holds the text. In it, the elements marked `data-letter` become
-// floating letters and the ones marked `data-object` make room for an object.
+// floating letters and the ones marked `data-object` make room for a drawing.
 export async function createWorld(
   container: HTMLElement,
   page: HTMLElement,
@@ -100,18 +100,21 @@ export async function createWorld(
   const scene = new THREE.Scene()
   const camera = new THREE.PerspectiveCamera(FOV, 1, 10, 20000)
 
-  const letterMaterials = [
-    new THREE.MeshBasicMaterial({ color: 0xf2f2f2 }),
-    new THREE.MeshBasicMaterial({ color: 0x5c5c5c }),
-  ]
+  // The fill hides what is behind a piece. It is drawn as if it was a little
+  // further away, so that it never hides the lines of its own piece.
   const fill = new THREE.MeshBasicMaterial({
     color: 0x000000,
     side: THREE.DoubleSide,
-    polygonOffset: true,
-    polygonOffsetFactor: 1,
-    polygonOffsetUnits: 1,
   })
-  const line = new LineMaterial({ color: 0x8c8c8c, linewidth: 1.5 })
+  fill.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <project_vertex>',
+      `#include <project_vertex>
+      mvPosition.xyz += normalize(mvPosition.xyz) * 2.5;
+      gl_Position = projectionMatrix * mvPosition;`,
+    )
+  }
+  const line = new LineMaterial({ color: grey, linewidth: 1.5 })
 
   const world = new RAPIER.World({ x: 0, y: 0, z: 0 })
   world.lengthUnit = 30
@@ -120,7 +123,6 @@ export async function createWorld(
   const screen = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0)
 
   let items: Item[] = []
-  let geometries: Record<string, THREE.BufferGeometry> = {}
   let width = 0
   let height = 0
   let pageWidth = 0
@@ -207,23 +209,25 @@ export async function createWorld(
     x: number,
     y: number,
     cell: number,
-    drift: number,
   ) {
     const depth = size * 0.22
-    const key = char + size
-    if (!geometries[key]) geometries[key] = letterGeometry(char, size, depth)
+    const sketch = new Sketch(Math.min(size / 60, 1))
+    letterOutlines(char, size).forEach(({ outline, holes }) => {
+      sketch.prism(outline, -depth / 2, depth / 2, undefined, false, holes)
+    })
 
     addItem(
-      new THREE.Mesh(geometries[key], letterMaterials),
+      sketch.build(fill, line),
       [letterHull(char, size, depth, cell)],
       {
         position: new THREE.Vector3(x, -y, 0),
         quaternion: new THREE.Quaternion(),
       },
       {
+        sketch,
         float: {
           seed: items.length * 1.7,
-          drift: size * drift,
+          drift: size * 0.12,
           turn: 0.5,
           radius: size * 0.35,
         },
@@ -231,66 +235,53 @@ export async function createWorld(
     )
   }
 
-  // The objects that can be placed in the page, by name: each one is given
-  // the rectangle of the page it has to fit in.
-  const objects: Record<string, (rect: Rect) => void> = {
-    desk(rect) {
-      const scale = Math.min(
-        rect.width / DESK.width,
-        rect.height / DESK.height,
-        240,
-      )
-      const quaternion = new THREE.Quaternion().setFromEuler(
-        new THREE.Euler(DESK.pitch, DESK.yaw, 0),
-      )
-      const pieces = buildDesk(scale).map((piece) => {
-        const object = piece.sketch.build(fill, line)
-        object.position.copy(piece.origin).applyQuaternion(quaternion)
-        object.quaternion.copy(quaternion)
-        object.updateMatrixWorld()
-        return { object, sketch: piece.sketch }
-      })
+  // places a drawing in the middle of a rectangle of the page
+  function addDrawing(name: string, rect: Rect) {
+    const drawing = drawings[name]
+    if (!drawing) return
 
-      const bounds = new THREE.Box3()
-      pieces.forEach(({ object }) => bounds.expandByObject(object.children[0]))
-      const shift = new THREE.Vector3(
-        rect.left + rect.width / 2,
-        -rect.top - rect.height / 2,
-        0,
-      ).sub(bounds.getCenter(new THREE.Vector3()))
+    const scale = Math.min(
+      rect.width / drawing.width,
+      rect.height / drawing.height,
+    )
+    const quaternion = new THREE.Quaternion().setFromEuler(
+      new THREE.Euler(drawing.pitch, drawing.yaw, 0),
+    )
+    const pieces = drawing.build(scale).map((piece) => {
+      const object = piece.sketch.build(fill, line)
+      object.position.copy(piece.origin).applyQuaternion(quaternion)
+      object.quaternion.copy(quaternion)
+      object.updateMatrixWorld()
+      return { object, sketch: piece.sketch }
+    })
 
-      pieces.forEach(({ object, sketch }) => {
-        const position = object.position.clone().add(shift)
-        addItem(
-          object,
-          sketch.hulls,
-          { position, quaternion: quaternion.clone() },
-          { sketch },
-        )
-      })
-    },
+    const bounds = new THREE.Box3()
+    pieces.forEach(({ object }) => bounds.expandByObject(object.children[0]))
+    const shift = new THREE.Vector3(
+      rect.left + rect.width / 2,
+      -rect.top - rect.height / 2,
+      0,
+    ).sub(bounds.getCenter(new THREE.Vector3()))
 
-    code(rect) {
-      const chars = '</>'.split('')
-      const size = Math.min(rect.height * 0.6, rect.width / 3)
-      const total = chars.reduce(
-        (sum, char) => sum + letterAdvance(char, size),
-        0,
+    const room = Math.min(rect.width, rect.height)
+    pieces.forEach(({ object, sketch }) => {
+      const position = object.position.clone().add(shift)
+      const float =
+        drawing.turn === undefined
+          ? undefined
+          : {
+              seed: items.length * 1.7,
+              drift: room * 0.04,
+              turn: drawing.turn,
+              radius: room * 0.25,
+            }
+      addItem(
+        object,
+        sketch.hulls,
+        { position, quaternion: quaternion.clone() },
+        { sketch, float },
       )
-      let x = rect.left + rect.width / 2 - total / 2
-      chars.forEach((char) => {
-        const cell = letterAdvance(char, size)
-        addLetter(
-          char,
-          size,
-          x,
-          rect.top + rect.height / 2 + size * 0.36,
-          cell,
-          0.12,
-        )
-        x += cell
-      })
-    },
+    })
   }
 
   function build() {
@@ -310,7 +301,6 @@ export async function createWorld(
         box.left + left,
         baseline + top,
         box.width,
-        0.2,
       )
       // the letter in the page leaves its place to the floating one
       letters[i].style.opacity = '0'
@@ -319,9 +309,8 @@ export async function createWorld(
     const slots = page.querySelectorAll<HTMLElement>('[data-object]')
     for (let i = 0; i < slots.length; i++) {
       const box = slots[i].getBoundingClientRect()
-      const make = objects[slots[i].dataset.object]
-      if (make && box.width > 0 && box.height > 0) {
-        make({
+      if (box.width > 0 && box.height > 0) {
+        addDrawing(slots[i].dataset.object, {
           left: box.left + left,
           top: box.top + top,
           width: box.width,
@@ -337,7 +326,6 @@ export async function createWorld(
   function clear() {
     items.forEach(discard)
     items = []
-    geometries = {}
   }
 
   function rayAt(point: Point) {
@@ -488,7 +476,7 @@ export async function createWorld(
     stroke.forEach((point, i) =>
       i === 0 ? pen.moveTo(point.x, point.y) : pen.lineTo(point.x, point.y),
     )
-    pen.strokeStyle = '#fff'
+    pen.strokeStyle = grey
     pen.lineWidth = 2
     pen.lineJoin = pen.lineCap = 'round'
     pen.stroke()

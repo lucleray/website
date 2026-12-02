@@ -4,10 +4,6 @@ import font from './font.json'
 const glyphs = font.glyphs as Record<string, { a: number; p: string }>
 const shapes: Record<string, THREE.Shape[]> = {}
 
-export function letterAdvance(char: string, size: number) {
-  return (glyphs[char].a / 1000) * size
-}
-
 function glyphShapes(char: string) {
   if (shapes[char]) return shapes[char]
 
@@ -26,16 +22,15 @@ function glyphShapes(char: string) {
   return shapes[char]
 }
 
-// A letter standing on its baseline, its origin at the start of the letter.
-export function letterGeometry(char: string, size: number, depth: number) {
-  const geometry = new THREE.ExtrudeGeometry(glyphShapes(char), {
-    depth: 1,
-    bevelEnabled: false,
-    curveSegments: 5,
-  })
-  geometry.translate(0, 0, -0.5)
-  geometry.scale(size / 1000, size / 1000, depth)
-  return geometry
+// The outlines of a letter standing on its baseline, its origin at the start
+// of the letter: one per separate part, with the holes of that part.
+export function letterOutlines(char: string, size: number) {
+  const ring = (path: THREE.Path) =>
+    path.getPoints(4).map((point) => point.multiplyScalar(size / 1000))
+  return glyphShapes(char).map((shape) => ({
+    outline: ring(shape),
+    holes: shape.holes.map(ring),
+  }))
 }
 
 // The points of the letter's collision shape. They stay inside the room the

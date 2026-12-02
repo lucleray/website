@@ -31,7 +31,6 @@ function Floating({ children }: { children: string }) {
         whiteSpace: 'nowrap',
         marginLeft: '0.08em',
         letterSpacing: '0.08em',
-        color: 'rgb(242, 242, 242)',
       }}
     >
       <span style={hidden}>{children}</span>
@@ -51,9 +50,26 @@ function Floating({ children }: { children: string }) {
   )
 }
 
-// Room in the page for an object of the world, see `objects` in lib/ng/world.ts
-function Room({ object, height }: { object: string; height: string }) {
-  return <div data-object={object} style={{ height, marginBottom: '1.5em' }} />
+// Room in the page for drawings, side by side: each one is given by its name
+// in lib/ng/drawings.ts and the share of the width it takes.
+function Room({
+  height,
+  drawings,
+}: {
+  height: string
+  drawings: Record<string, number>
+}) {
+  return (
+    <div style={{ ...text, display: 'flex', height, margin: '0 0 0.6em 0' }}>
+      {Object.keys(drawings).map((name) => (
+        <div
+          key={name}
+          data-object={name}
+          style={{ flex: drawings[name], minWidth: 0 }}
+        />
+      ))}
+    </div>
+  )
 }
 
 function Out({ href, children }: { href: string; children: React.ReactNode }) {
@@ -76,12 +92,14 @@ export default function NgPage() {
         Hi, my name is <Floating>Luc Leray</Floating>
       </h1>
 
+      <Room height="min(46vh, 80vw, 380px)" drawings={{ me: 1 }} />
+
       <p style={text}>
         I'm a french software engineer working at{' '}
         <Out href="https://vercel.com">▲Vercel</Out>.
       </p>
 
-      <Room object="desk" height="min(70vh, 80vw, 560px)" />
+      <Room height="min(70vh, 80vw, 560px)" drawings={{ desk: 5, vercel: 1 }} />
 
       <p style={text}>
         I started building websites{' '}
@@ -89,7 +107,7 @@ export default function NgPage() {
         XHTML, Notepad++ and EasyPHP.
       </p>
 
-      <Room object="code" height="min(36vh, 44vw, 280px)" />
+      <Room height="min(50vh, 70vw, 400px)" drawings={{ computer: 1 }} />
 
       <p style={text}>
         Previously, I cofounded <Out href="https://sequence.work">Sequence</Out>{' '}
@@ -97,6 +115,8 @@ export default function NgPage() {
         <Out href="https://worldline.com/">Worldline</Out> and{' '}
         <Out href="https://contentsquare.com">Content-Square</Out>.
       </p>
+
+      <Room height="min(40vh, 60vw, 320px)" drawings={{ plane: 1 }} />
 
       <p style={text}>
         More:{' '}

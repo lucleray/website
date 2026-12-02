@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 
+import { grey } from '../../lib/ng/colors'
+
 const hintStyle: React.CSSProperties = {
   position: 'fixed',
   right: 16,
@@ -11,7 +13,7 @@ const hintStyle: React.CSSProperties = {
   background: 'rgba(0, 0, 0, 0.7)',
   fontSize: 13,
   fontWeight: 300,
-  color: 'rgb(120, 120, 120)',
+  color: grey,
   userSelect: 'none',
 }
 
@@ -57,7 +59,7 @@ export function Scene({ children }: { children: React.ReactNode }) {
         style={{
           padding: 'clamp(24px, 4vw, 48px)',
           paddingBottom: '25vh',
-          color: 'rgb(150, 150, 150)',
+          color: grey,
         }}
       >
         {children}
