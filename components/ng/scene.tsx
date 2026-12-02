@@ -1,0 +1,130 @@
+import React, { useEffect, useRef, useState } from 'react'
+import Head from 'next/head'
+
+import {
+  defaults,
+  loadSettings,
+  saveSettings,
+  Settings,
+  themeOf,
+} from '../../lib/ng/settings'
+import { fontFamilies, fontVariables } from './fonts'
+import { SettingsPanel } from './settings-panel'
+
+type World = Awaited<
+  ReturnType<typeof import('../../lib/ng/world').createWorld>
+>
+
+// The page: its text, given as children, and the world floating over it.
+export function Scene({ children }: { children: React.ReactNode }) {
+  const pageRef = useRef<HTMLElement | null>(null)
+  const containerRef = useRef<HTMLDivElement | null>(null)
+  const worldRef = useRef<World | null>(null)
+  const [settings, setSettings] = useState<Settings>(defaults)
+  const [open, setOpen] = useState(false)
+  const settingsRef = useRef(settings)
+  settingsRef.current = settings
+  const theme = themeOf(settings)
+
+  useEffect(() => {
+    let disposed = false
+    setSettings(loadSettings())
+    if (new URLSearchParams(window.location.search).has('settings')) {
+      setOpen(true)
+    }
+
+    import('../../lib/ng/world')
+      .then(({ createWorld }) =>
+        createWorld(
+          containerRef.current!,
+          pageRef.current!,
+          settingsRef.current.desk,
+          settingsRef.current.hidden,
+        ),
+      )
+      .then((world) => {
+        if (disposed) return world.dispose()
+        worldRef.current = world
+        const settings = settingsRef.current
+        const theme = themeOf(settings)
+        world.setColors(theme.lines, theme.background)
+        world.setLooks(settings.objects)
+        world.setDesk(settings.desk, settings.hidden)
+      })
+
+    // cmd+, (ctrl+, elsewhere than on a Mac) opens the settings panel
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key === ',') {
+        event.preventDefault()
+        setOpen((open) => !open)
+      } else if (event.key === 'Escape') {
+        setOpen(false)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+
+    const background = document.body.style.background
+    return () => {
+      disposed = true
+      window.removeEventListener('keydown', onKeyDown)
+      if (worldRef.current) worldRef.current.dispose()
+      worldRef.current = null
+      document.body.style.background = background
+    }
+  }, [])
+
+  useEffect(() => {
+    document.body.style.background = theme.background
+    const world = worldRef.current
+    if (!world) return
+    world.setColors(theme.lines, theme.background)
+    world.setLooks(settings.objects)
+    world.setDesk(settings.desk, settings.hidden)
+  }, [settings])
+
+  function change(next: Settings) {
+    setSettings(next)
+    saveSettings(next)
+  }
+
+  return (
+    <div className={fontVariables}>
+      <Head>
+        <meta name="theme-color" content={theme.background} />
+        {/* the page has its background before anything else shows */}
+        <style>{`body { background: ${theme.background}; }`}</style>
+      </Head>
+
+      <main
+        ref={pageRef}
+        style={{
+          color: theme.text,
+          fontFamily: fontFamilies[settings.font],
+          fontWeight: settings.weight,
+          ['--ng-size' as string]: settings.size,
+        }}
+      >
+        {children}
+      </main>
+
+      <div
+        ref={containerRef}
+        style={{
+          position: 'fixed',
+          inset: 0,
+          zIndex: 1,
+          overflow: 'hidden',
+          pointerEvents: 'none',
+        }}
+      />
+
+      {open && (
+        <SettingsPanel
+          settings={settings}
+          onChange={change}
+          onClose={() => setOpen(false)}
+        />
+      )}
+    </div>
+  )
+}

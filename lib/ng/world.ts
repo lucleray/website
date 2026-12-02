@@ -1,0 +1,653 @@
+import * as THREE from 'three'
+import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
+import type { RigidBody } from '@dimforge/rapier3d-compat'
+import { buildDesk } from './desk'
+import type { Materials, Sketch, Style } from './sketch'
+
+// The world is measured in CSS pixels and laid over the page: its origin is
+// the top left corner of the page, the plane z = 0 lines up with the screen
+// and the camera follows the scroll. The text of the page stays behind, in
+// the DOM, where nothing can touch it.
+
+const FOV = 30
+// nothing weighs anything, but everything slows down a little
+const DRAG = 0.5
+const GRAB = { stiffness: 140, damping: 22, spin: 4 }
+// how far pieces can drift to the front or to the back
+const DEPTH = 350
+// how long the pieces stay where they were left, and how long they take to
+// go back to their place, in milliseconds
+const REST = 4000
+const RETURN = 1600
+const DESK = { pitch: 0.6, yaw: 0.44, width: 3.5, height: 3.1 }
+
+interface Pose {
+  position: THREE.Vector3
+  quaternion: THREE.Quaternion
+}
+
+interface Item {
+  name: string
+  body: RigidBody
+  object: THREE.Object3D
+  sketch: Sketch
+  home: Pose
+  from?: Pose
+}
+
+interface Point {
+  x: number
+  y: number
+}
+
+// `page` holds the text, and an element marked `data-desk` that makes room
+// for the desk. `size` scales the desk from the size of that room, and the
+// `hidden` objects are left out of it.
+export async function createWorld(
+  container: HTMLElement,
+  page: HTMLElement,
+  size = 1,
+  hidden: string[] = [],
+) {
+  const RAPIER = await import('@dimforge/rapier3d-compat')
+  await RAPIER.init()
+  await document.fonts.ready
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
+  renderer.setClearColor(0x000000, 0)
+  const canvas = renderer.domElement
+  // the page stays usable through the world: it only catches the pointers
+  // that land on a piece of the desk
+  canvas.style.cssText = 'display:block;pointer-events:none'
+  container.appendChild(canvas)
+
+  const scene = new THREE.Scene()
+  const camera = new THREE.PerspectiveCamera(FOV, 1, 10, 20000)
+
+  // the light the real objects are seen in: the drawings do not need any
+  const sun = new THREE.DirectionalLight(0xffffff, 1.7)
+  sun.position.set(-0.4, 1, 0.8)
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x8c8c8c, 2), sun)
+
+  // The surfaces of a piece hide what is behind it. They are drawn as if
+  // they were a little further away, so that they never hide its own lines.
+  const behind = (material: THREE.Material) => {
+    material.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader.replace(
+        '#include <project_vertex>',
+        `#include <project_vertex>
+        mvPosition.xyz += normalize(mvPosition.xyz) * 2.5;
+        gl_Position = projectionMatrix * mvPosition;`,
+      )
+    }
+    return material
+  }
+  const fill = new THREE.MeshBasicMaterial({
+    color: 0x000000,
+    side: THREE.DoubleSide,
+  })
+  const materials: Materials = {
+    fill: behind(fill),
+    paint: behind(
+      new THREE.MeshBasicMaterial({
+        vertexColors: true,
+        side: THREE.DoubleSide,
+      }),
+    ),
+    line: new LineMaterial({ color: 0x999999, linewidth: 1.5 }),
+    photo,
+    solid,
+  }
+
+  const solids: Record<string, THREE.Material> = {}
+
+  function solid(color: string) {
+    if (!solids[color]) {
+      solids[color] = new THREE.MeshLambertMaterial({
+        color,
+        side: THREE.DoubleSide,
+      })
+    }
+    return solids[color]
+  }
+
+  // The photos are only downloaded once they are shown. Until then, what
+  // they are on stays invisible.
+  const photos: Record<string, { material: THREE.Material; cutout: boolean }> =
+    {}
+  let photosWanted = false
+
+  function photo(src: string, cutout: boolean) {
+    if (photos[src]) return photos[src].material
+
+    // The cutout drops the light background the object was photographed on.
+    // Its shapes say how bright they are with their color.
+    const material = cutout
+      ? new THREE.ShaderMaterial({
+          uniforms: { map: { value: null } },
+          vertexShader: `
+            attribute vec3 color;
+            varying vec2 vUv;
+            varying vec3 vColor;
+            void main() {
+              vUv = uv;
+              vColor = color;
+              gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            }`,
+          fragmentShader: `
+            uniform sampler2D map;
+            varying vec2 vUv;
+            varying vec3 vColor;
+            void main() {
+              vec4 color = texture2D(map, vUv);
+              if (min(color.r, min(color.g, color.b)) > 0.7) discard;
+              gl_FragColor = vec4(color.rgb * vColor, 1.0);
+            }`,
+        })
+      : new THREE.MeshBasicMaterial()
+    material.side = THREE.DoubleSide
+    material.visible = false
+    photos[src] = { material, cutout }
+    if (photosWanted) loadPhoto(src)
+    return material
+  }
+
+  function loadPhoto(src: string) {
+    const { material, cutout } = photos[src]
+    new THREE.TextureLoader().load(src, (texture) => {
+      texture.anisotropy = renderer.capabilities.getMaxAnisotropy()
+      if (cutout) {
+        // its colors are shown as they are in the photo
+        texture.colorSpace = THREE.NoColorSpace
+        ;(material as THREE.ShaderMaterial).uniforms.map.value = texture
+      } else {
+        texture.colorSpace = THREE.SRGBColorSpace
+        ;(material as THREE.MeshBasicMaterial).map = texture
+      }
+      material.visible = true
+      material.needsUpdate = true
+      dirty = true
+    })
+  }
+
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const world = new RAPIER.World({ x: 0, y: 0, z: 0 })
+  world.lengthUnit = 30
+
+  let items: Item[] = []
+  let looks: Record<string, Style> = {}
+  let width = 0
+  let height = 0
+  let pageWidth = 0
+  let pageHeight = 0
+  let scroll = -1
+  let dirty = true
+  let frame = 0
+  let last = performance.now()
+
+  // whether something was moved, when it was last let go, and when
+  // everything started to go back to its place
+  let moved = false
+  let letGo = 0
+  let returning = 0
+
+  let hover: Point | null = null
+  // The wind made by the pointer as it moves: how strong it blows, which
+  // way, and where the pointer was last.
+  const wind = { gust: 0, push: 0, x: 0, y: 0, still: true }
+  let pointer: number | null = null
+  let grab: {
+    item: Item
+    local: THREE.Vector3
+    plane: THREE.Plane
+    target: THREE.Vector3
+    at: Point
+  } | null = null
+
+  const raycaster = new THREE.Raycaster()
+  const ndc = new THREE.Vector2()
+  const anchor = new THREE.Vector3()
+  const pull = new THREE.Vector3()
+  const still = { x: 0, y: 0, z: 0 }
+
+  function discard(item: Item) {
+    scene.remove(item.object)
+    world.removeRigidBody(item.body)
+    item.object.traverse((child) => {
+      const geometry = (child as THREE.Mesh).geometry
+      if (geometry) geometry.dispose()
+    })
+  }
+
+  function showLooks() {
+    items.forEach((item) => item.sketch.look(looks[item.name] || 'drawn'))
+
+    // the photos are downloaded the first time a real object is shown
+    const real = items.some((item) => looks[item.name] === 'photo')
+    if (real && !photosWanted) {
+      photosWanted = true
+      Object.keys(photos).forEach(loadPhoto)
+    }
+  }
+
+  // lays the desk out in the room the page makes for it
+  function build() {
+    items.forEach(discard)
+    items = []
+    moved = false
+    returning = 0
+
+    const room = page.querySelector('[data-desk]')
+    const box = room ? room.getBoundingClientRect() : null
+    if (!box || box.width === 0 || box.height === 0) return
+
+    // as large as asked, but never wider than the page
+    const scale = Math.min(
+      Math.min(box.width / DESK.width, box.height / DESK.height) * size,
+      (page.offsetWidth - 16) / DESK.width,
+    )
+    const quaternion = new THREE.Quaternion().setFromEuler(
+      new THREE.Euler(DESK.pitch, DESK.yaw, 0),
+    )
+    const pieces = buildDesk(scale).map((piece) => {
+      const { name } = piece
+      const object = piece.sketch.build(materials)
+      object.position.copy(piece.origin).applyQuaternion(quaternion)
+      object.quaternion.copy(quaternion)
+      object.updateMatrixWorld()
+      return { name, object, sketch: piece.sketch }
+    })
+
+    const bounds = new THREE.Box3()
+    pieces.forEach(({ sketch }) => sketch.bounds(bounds))
+    const shift = new THREE.Vector3(
+      box.left + window.scrollX + box.width / 2,
+      -box.top - window.scrollY - box.height / 2,
+      0,
+    ).sub(bounds.getCenter(new THREE.Vector3()))
+
+    pieces.forEach(({ name, object, sketch }) => {
+      // a hidden object only helped to find where the desk goes
+      if (hidden.indexOf(name) !== -1) {
+        object.traverse((child) => {
+          const geometry = (child as THREE.Mesh).geometry
+          if (geometry) geometry.dispose()
+        })
+        return
+      }
+      object.position.add(shift)
+      const { x, y, z } = object.position
+      const body = world.createRigidBody(
+        RAPIER.RigidBodyDesc.dynamic()
+          .setTranslation(x, y, z)
+          .setRotation(quaternion)
+          .setLinearDamping(DRAG)
+          .setAngularDamping(DRAG),
+      )
+      sketch.hulls.forEach((points) => {
+        const collider = RAPIER.ColliderDesc.convexHull(points)
+        if (collider) {
+          world.createCollider(
+            collider.setRestitution(0.5).setFriction(0.2),
+            body,
+          )
+        }
+      })
+
+      const home = {
+        position: object.position.clone(),
+        quaternion: quaternion.clone(),
+      }
+      const item = { name, body, object, sketch, home }
+      body.userData = item
+      items.push(item)
+      scene.add(object)
+    })
+
+    showLooks()
+
+    // the first step lets the world know where everything is, for picking
+    world.step()
+  }
+
+  function rayAt(point: Point) {
+    ndc.set((point.x / width) * 2 - 1, 1 - (point.y / height) * 2)
+    raycaster.setFromCamera(ndc, camera)
+    return raycaster.ray
+  }
+
+  function pick(point: Point) {
+    const ray = rayAt(point)
+    const hit = world.castRay(
+      new RAPIER.Ray(ray.origin, ray.direction),
+      1e5,
+      true,
+    )
+    if (!hit) return null
+    return {
+      item: hit.collider.parent().userData as Item,
+      point: ray.at(hit.timeOfImpact, new THREE.Vector3()),
+    }
+  }
+
+  function sync(item: Item) {
+    const position = item.body.translation()
+    const rotation = item.body.rotation()
+    item.object.position.set(position.x, position.y, position.z)
+    item.object.quaternion.set(rotation.x, rotation.y, rotation.z, rotation.w)
+  }
+
+  // pulls the grabbed piece towards the pointer, as if tied to it by a spring
+  function pullGrabbed(dt: number) {
+    if (!grab) return
+    const body = grab.item.body
+    anchor
+      .copy(grab.local)
+      .applyQuaternion(body.rotation())
+      .add(body.translation())
+    pull.copy(grab.target).sub(anchor).clampLength(0, 500)
+
+    const velocity = body.velocityAtPoint(anchor)
+    const k = body.mass() * dt
+    body.applyImpulseAtPoint(
+      {
+        x: (pull.x * GRAB.stiffness - velocity.x * GRAB.damping) * k,
+        y: (pull.y * GRAB.stiffness - velocity.y * GRAB.damping) * k,
+        z: (pull.z * GRAB.stiffness - velocity.z * GRAB.damping) * k,
+      },
+      anchor,
+      true,
+    )
+  }
+
+  // gently brings back the pieces that float away from the page
+  function contain(awake: Item[], dt: number) {
+    awake.forEach(({ body }) => {
+      const p = body.translation()
+      const x = p.x < 0 ? -p.x : p.x > pageWidth ? pageWidth - p.x : 0
+      const y = p.y > 0 ? -p.y : p.y < -pageHeight ? -pageHeight - p.y : 0
+      const z = Math.abs(p.z) > DEPTH ? Math.sign(p.z) * DEPTH - p.z : 0
+      if (x === 0 && y === 0 && z === 0) return
+      const k = body.mass() * 12 * dt
+      body.applyImpulse({ x: x * k, y: y * k, z: z * k }, true)
+    })
+  }
+
+  // leaves every piece where it is drawn, without any speed
+  function settle(pose: (item: Item) => Pose) {
+    items.forEach((item) => {
+      const { position, quaternion } = pose(item)
+      item.body.setTranslation(position, false)
+      item.body.setRotation(quaternion, false)
+      item.body.setLinvel(still, false)
+      item.body.setAngvel(still, false)
+      item.body.sleep()
+    })
+    world.step()
+    returning = 0
+  }
+
+  // after a while, everything floats back to its place on the desk
+  function stepReturn(now: number) {
+    const t = Math.min(Math.max((now - returning) / RETURN, 0), 1)
+    const eased = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(2 - 2 * t, 3) / 2
+    items.forEach(({ object, from, home }) => {
+      object.position.lerpVectors(from.position, home.position, eased)
+      object.quaternion.slerpQuaternions(
+        from.quaternion,
+        home.quaternion,
+        eased,
+      )
+    })
+    if (t < 1) return
+
+    settle((item) => item.home)
+    moved = false
+  }
+
+  function locate(event: PointerEvent | Touch): Point {
+    const rect = canvas.getBoundingClientRect()
+    return { x: event.clientX - rect.left, y: event.clientY - rect.top }
+  }
+
+  // the controls laid over the page, such as the settings bar, come first
+  function onControl(event: Event) {
+    const target = event.target as Element
+    return Boolean(target.closest && target.closest('[data-control]'))
+  }
+
+  function setCursor(cursor: string) {
+    document.documentElement.style.cursor = cursor
+  }
+
+  function onPointerDown(event: PointerEvent) {
+    if (grab || onControl(event)) return
+    if (event.pointerType === 'mouse' && event.button !== 0) return
+    const point = locate(event)
+    const hit = pick(point)
+    if (!hit) return
+
+    // the page does not select text or scroll while a piece is held
+    event.preventDefault()
+    pointer = event.pointerId
+
+    // a piece can be caught on its way back
+    if (returning) {
+      settle((item) => item.object)
+      letGo = performance.now()
+    }
+
+    const body = hit.item.body
+    const rotation = body.rotation()
+    grab = {
+      item: hit.item,
+      local: hit.point
+        .clone()
+        .sub(body.translation())
+        .applyQuaternion(
+          new THREE.Quaternion(
+            rotation.x,
+            rotation.y,
+            rotation.z,
+            rotation.w,
+          ).invert(),
+        ),
+      plane: new THREE.Plane().setFromNormalAndCoplanarPoint(
+        camera.getWorldDirection(new THREE.Vector3()),
+        hit.point,
+      ),
+      target: hit.point,
+      at: point,
+    }
+    body.setAngularDamping(GRAB.spin)
+    setCursor('grabbing')
+    moved = true
+  }
+
+  // a finger that lands on a piece moves it, instead of scrolling the page
+  function onTouchStart(event: TouchEvent) {
+    if (onControl(event)) return
+    if (event.touches.length === 1 && pick(locate(event.touches[0]))) {
+      event.preventDefault()
+    }
+  }
+
+  function onPointerMove(event: PointerEvent) {
+    const point = locate(event)
+    if (!calm) {
+      const x = point.x - wind.x
+      const y = point.y - wind.y
+      if (Math.hypot(x, y) < 300) {
+        wind.gust = Math.min(wind.gust + Math.hypot(x, y) / 500, 1)
+        wind.push = Math.min(Math.max(wind.push + x / 500, -1), 1)
+      }
+    }
+    wind.x = point.x
+    wind.y = point.y
+    if (!grab) {
+      if (event.pointerType === 'mouse') hover = onControl(event) ? null : point
+      if (hover === null) setCursor('')
+    } else if (event.pointerId === pointer) {
+      grab.at = point
+    }
+  }
+
+  function onPointerUp(event: PointerEvent) {
+    if (!grab || event.pointerId !== pointer) return
+    grab.item.body.setAngularDamping(DRAG)
+    grab = null
+    pointer = null
+    setCursor('')
+    letGo = performance.now()
+  }
+
+  function tick(now: number) {
+    frame = requestAnimationFrame(tick)
+    const dt = Math.min((now - last) / 1000, 1 / 30)
+    last = now
+    if (dt <= 0) return
+
+    let moving = false
+
+    // the camera follows the scroll of the page
+    if (window.scrollY !== scroll) {
+      scroll = window.scrollY
+      camera.position.set(
+        width / 2,
+        -scroll - height / 2,
+        height / 2 / Math.tan((FOV * Math.PI) / 360),
+      )
+      camera.updateMatrixWorld()
+      moving = true
+    }
+    if (grab) rayAt(grab.at).intersectPlane(grab.plane, grab.target)
+
+    if (moved && !grab && !returning && now - letGo > REST) {
+      items.forEach((item) => {
+        item.from = {
+          position: item.object.position.clone(),
+          quaternion: item.object.quaternion.clone(),
+        }
+      })
+      returning = now
+    }
+
+    if (returning) {
+      stepReturn(now)
+      moving = true
+    } else {
+      const awake = items.filter((item) => !item.body.isSleeping())
+      if (awake.length > 0 || grab) {
+        // small steps keep the grabbed piece steady and the thin ones solid
+        const steps = Math.ceil(dt * 100)
+        world.timestep = dt / steps
+        for (let i = 0; i < steps; i++) {
+          pullGrabbed(dt / steps)
+          contain(awake, dt / steps)
+          world.step()
+        }
+        awake.forEach(sync)
+        if (grab) sync(grab.item)
+        moving = true
+      }
+    }
+
+    // the wind dies down, and what bends in it goes back to its place
+    if (wind.gust > 0.004 || !wind.still) {
+      wind.still = wind.gust <= 0.004
+      wind.gust = wind.still ? 0 : wind.gust * Math.exp(-dt * 1.1)
+      wind.push = wind.still ? 0 : wind.push * Math.exp(-dt * 2)
+      items.forEach((item) => {
+        item.sketch.sway(now / 1000, wind.gust, wind.push)
+      })
+      moving = true
+    }
+
+    if (hover) {
+      setCursor(pick(hover) ? 'grab' : '')
+      hover = null
+    }
+
+    if (!moving && !dirty) return
+    dirty = false
+
+    items.forEach((item) => {
+      item.object.updateMatrixWorld()
+      item.sketch.outline(camera.position)
+    })
+    renderer.render(scene, camera)
+  }
+
+  function resize() {
+    if (container.clientWidth !== width || container.clientHeight !== height) {
+      width = container.clientWidth
+      height = container.clientHeight
+      if (width === 0 || height === 0) return
+
+      renderer.setSize(width, height)
+      camera.aspect = width / height
+      camera.updateProjectionMatrix()
+      scroll = -1
+    }
+
+    // the desk is laid out again when the page changes: always when its
+    // width does, and as long as nothing was moved otherwise
+    const changed =
+      page.offsetWidth !== pageWidth ||
+      (!moved && page.offsetHeight !== pageHeight)
+    pageWidth = page.offsetWidth
+    pageHeight = page.offsetHeight
+    if (changed) build()
+    dirty = true
+  }
+
+  const observer = new ResizeObserver(resize)
+  observer.observe(container)
+  observer.observe(page)
+  resize()
+
+  window.addEventListener('pointerdown', onPointerDown)
+  window.addEventListener('pointermove', onPointerMove)
+  window.addEventListener('pointerup', onPointerUp)
+  window.addEventListener('pointercancel', onPointerUp)
+  window.addEventListener('touchstart', onTouchStart, { passive: false })
+  frame = requestAnimationFrame(tick)
+
+  return {
+    // the color of the lines, and the one of the background they are on
+    setColors(ink: string, background: string) {
+      materials.line.color.set(ink)
+      fill.color.set(background)
+      dirty = true
+    },
+    // how each object of the desk is shown, by its name
+    setLooks(wanted: Record<string, Style>) {
+      looks = wanted
+      showLooks()
+      dirty = true
+    },
+    // the size of the desk, and the objects that are not on it
+    setDesk(value: number, without: string[]) {
+      if (value === size && without.join() === hidden.join()) return
+      size = value
+      hidden = without
+      build()
+      dirty = true
+    },
+    dispose() {
+      cancelAnimationFrame(frame)
+      observer.disconnect()
+      window.removeEventListener('pointerdown', onPointerDown)
+      window.removeEventListener('pointermove', onPointerMove)
+      window.removeEventListener('pointerup', onPointerUp)
+      window.removeEventListener('pointercancel', onPointerUp)
+      window.removeEventListener('touchstart', onTouchStart)
+      setCursor('')
+      items.forEach(discard)
+      renderer.dispose()
+      world.free()
+      container.removeChild(canvas)
+    },
+  }
+}

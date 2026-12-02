@@ -1,0 +1,240 @@
+.panel {
+  position: fixed;
+  z-index: 2;
+  box-sizing: border-box;
+  width: 236px;
+  padding: 0 18px 18px;
+  border: 1px solid var(--line);
+  background: var(--background);
+  color: var(--text);
+  font:
+    12px/1.3 ui-monospace,
+    'SF Mono',
+    SFMono-Regular,
+    Menlo,
+    Consolas,
+    monospace;
+  letter-spacing: 0.03em;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* the panel is moved by its header */
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 -18px;
+  padding: 12px 10px 12px 18px;
+  cursor: grab;
+  touch-action: none;
+}
+
+.header:active {
+  cursor: grabbing;
+}
+
+.button {
+  all: unset;
+  padding: 2px 8px;
+  cursor: pointer;
+}
+
+.button:hover,
+.button:focus-visible {
+  color: var(--strong);
+}
+
+.field {
+  display: block;
+  margin-top: 14px;
+}
+
+.field:first-of-type {
+  margin-top: 2px;
+}
+
+.label {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.value {
+  color: var(--strong);
+}
+
+.select {
+  position: relative;
+}
+
+.select::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: 13px;
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid var(--strong);
+  border-bottom: 1.5px solid var(--strong);
+  transform: translateY(-70%) rotate(45deg);
+  pointer-events: none;
+}
+
+.select select {
+  appearance: none;
+  -webkit-appearance: none;
+  box-sizing: border-box;
+  width: 100%;
+  height: auto;
+  margin: 0;
+  padding: 9px 30px 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--background);
+  color: var(--strong);
+  font: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+}
+
+.select select:hover,
+.select select:focus {
+  border-color: var(--strong);
+  outline: none;
+}
+
+.range {
+  appearance: none;
+  -webkit-appearance: none;
+  display: block;
+  width: 100%;
+  height: 16px;
+  margin: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.range::-webkit-slider-runnable-track {
+  height: 6px;
+  background: var(--line);
+}
+
+.range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: var(--strong);
+}
+
+.range::-moz-range-track {
+  height: 6px;
+  background: var(--line);
+}
+
+.range::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border: none;
+  border-radius: 50%;
+  background: var(--strong);
+}
+
+.rows {
+  display: grid;
+  gap: 7px;
+}
+
+.field + .rows {
+  margin-top: 10px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 24px;
+}
+
+.small {
+  width: 92px;
+}
+
+.small select {
+  padding: 5px 26px 5px 9px;
+}
+
+.color {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.color input {
+  appearance: none;
+  -webkit-appearance: none;
+  box-sizing: border-box;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.color input::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+.color input::-webkit-color-swatch {
+  border: none;
+}
+
+.color input::-moz-color-swatch {
+  border: none;
+}
+
+.rows .button {
+  justify-self: start;
+  margin-left: -8px;
+  text-decoration: underline;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.check input {
+  appearance: none;
+  -webkit-appearance: none;
+  display: grid;
+  flex: none;
+  place-content: center;
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  border: 1px solid var(--text);
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.check input:checked {
+  border-color: var(--strong);
+  background: var(--strong);
+}
+
+.check input:checked::after {
+  content: '';
+  width: 7px;
+  height: 3px;
+  border-bottom: 2px solid var(--background);
+  border-left: 2px solid var(--background);
+  transform: translateY(-1px) rotate(-45deg);
+}
