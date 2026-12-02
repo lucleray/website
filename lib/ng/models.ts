@@ -459,23 +459,23 @@ export function plant(): Part[] {
   return parts
 }
 
-// where the arm of the lamp goes: from its clamp on the table, up, then over
+// where the arm of the lamp goes: from its foot on the table, up, then over
 // the screen to its head
 export const LAMP: { arm: Point[]; head: Point } = {
   arm: [
-    [0.74, 0.762, -0.38],
-    [0.74, 1.12, -0.38],
+    [0.74, 0.79, -0.37],
+    [0.74, 1.12, -0.37],
     [0.42, 1.5, -0.36],
     [0, 1.46, -0.2],
   ],
   head: [-0.09, 1.43, -0.12],
 }
 
-// my lamp: a black arm clamped to the table, with a round head
+// my lamp: a black arm on a heavy foot, with a round head
 export function lamp(): Part[] {
   const { arm, head } = LAMP
   const parts = [
-    colored(box(0.74, 0.745, -0.385, 0.05, 0.07, 0.05), BLACK),
+    colored(box(0.74, 0.788, -0.37, 0.06, 0.04, 0.06), BLACK),
     colored(rod(arm[3], head, 0.007), BLACK),
     colored(
       new THREE.CylinderGeometry(0.09, 0.09, 0.016, 28).translate(...head),

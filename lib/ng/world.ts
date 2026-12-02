@@ -254,6 +254,30 @@ export async function createWorld(
   const pull = new THREE.Vector3()
   const still = { x: 0, y: 0, z: 0 }
 
+  // By default nothing weighs anything. With some gravity, from 0 to the
+  // one of the Earth at 1 and more, things fall towards the floor the desk
+  // stands on.
+  let gravity = 0
+  let floor: RigidBody | null = null
+  const down = new THREE.Vector3(0, -1, 0)
+  let meter = 1
+
+  function showGravity() {
+    const pull = 9.81 * meter * gravity
+    world.gravity = { x: down.x * pull, y: down.y * pull, z: down.z * pull }
+    if (floor) floor.collider(0).setEnabled(gravity > 0)
+
+    // things bounce less and slide less when they have a weight
+    items.forEach(({ body }) => {
+      body.setLinearDamping(gravity > 0 ? 0.15 : DRAG)
+      for (let i = 0; i < body.numColliders(); i++) {
+        body.collider(i).setRestitution(gravity > 0 ? 0.15 : 0.5)
+        body.collider(i).setFriction(gravity > 0 ? 0.7 : 0.2)
+      }
+      body.wakeUp()
+    })
+  }
+
   function discard(item: Item) {
     scene.remove(item.object)
     world.removeRigidBody(item.body)
@@ -280,6 +304,8 @@ export async function createWorld(
     items.forEach(discard)
     items = []
     lamp = null
+    if (floor) world.removeRigidBody(floor)
+    floor = null
     moved = false
     returning = 0
 
@@ -335,11 +361,11 @@ export async function createWorld(
           .setLinearDamping(DRAG)
           .setAngularDamping(DRAG),
       )
-      sketch.hulls.forEach((points) => {
+      sketch.hulls.forEach((points, i) => {
         const collider = RAPIER.ColliderDesc.convexHull(points)
         if (collider) {
           world.createCollider(
-            collider.setRestitution(0.5).setFriction(0.2),
+            collider.setDensity(sketch.densities[i] || 1),
             body,
           )
         }
@@ -371,8 +397,20 @@ export async function createWorld(
       scene.add(object)
     })
 
+    // the floor is under the carpet: nothing goes through it
+    meter = scale
+    down.set(0, -1, 0).applyQuaternion(quaternion)
+    const under = shift.clone().addScaledVector(down, 50)
+    floor = world.createRigidBody(
+      RAPIER.RigidBodyDesc.fixed()
+        .setTranslation(under.x, under.y, under.z)
+        .setRotation(quaternion),
+    )
+    world.createCollider(RAPIER.ColliderDesc.cuboid(8000, 50, 8000), floor)
+
     showLooks()
     showLamp()
+    showGravity()
 
     // the first step lets the world know where everything is, for picking
     world.step()
@@ -390,6 +428,7 @@ export async function createWorld(
       new RAPIER.Ray(ray.origin, ray.direction),
       1e5,
       true,
+      RAPIER.QueryFilterFlags.EXCLUDE_FIXED,
     )
     if (!hit) return null
     return {
@@ -691,6 +730,13 @@ export async function createWorld(
     setLooks(wanted: Record<string, Style>) {
       looks = wanted
       showLooks()
+      dirty = true
+    },
+    // how much things weigh: 0 for nothing, 1 like on Earth
+    setGravity(value: number) {
+      if (value === gravity) return
+      gravity = value
+      showGravity()
       dirty = true
     },
     // whether the lamp of the desk lights it

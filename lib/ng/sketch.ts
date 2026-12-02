@@ -76,6 +76,11 @@ export class Sketch {
   hulls: Float32Array[] = []
   object = new THREE.Group()
 
+  // how heavy each hull is next to the other ones (1 when not said), and
+  // how heavy what is added next is
+  densities: number[] = []
+  density = 1
+
   // where the light of the piece comes from, when it is a lamp
   light: THREE.Vector3 | null = null
 
@@ -155,6 +160,7 @@ export class Sketch {
       hull.push(...corner(i, z0).toArray(), ...corner(i, z1).toArray())
     }
 
+    this.densities[this.hulls.length] = this.density
     this.hulls.push(new Float32Array(hull))
     if (smooth.length > 0) {
       const inverse = matrix.clone().invert()

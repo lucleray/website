@@ -73,8 +73,10 @@ export interface Settings {
   hidden: ObjectName[]
   // the size of the desk, next to the size it has by default
   desk: number
-  // experiments: whether the lamp of the desk lights it
+  // experiments: whether the lamp of the desk lights it, and how much
+  // things weigh, from 0 (nothing) to 1 (like on Earth) and more
   lamp: boolean
+  gravity: number
 }
 
 const everyObject = (style: Style) => {
@@ -95,10 +97,12 @@ export const defaults: Settings = {
   hidden: [],
   desk: 1.5,
   lamp: false,
+  gravity: 0,
 }
 export const deskSizes = { min: 0.5, max: 1.6 }
 export const weights = { min: 200, max: 800 }
 export const sizes = { min: 0.7, max: 2 }
+export const gravities = { min: 0, max: 1.5 }
 
 const between = (value: unknown, range: { min: number; max: number }) =>
   typeof value === 'number'
@@ -183,6 +187,7 @@ export function loadSettings(): Settings {
       ),
       desk: between(saved.desk, deskSizes) || defaults.desk,
       lamp: saved.lamp === true,
+      gravity: between(saved.gravity, gravities) || defaults.gravity,
     }
   } catch (err) {
     return defaults

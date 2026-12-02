@@ -47,6 +47,8 @@ export interface Tools {
   model(parts: Part[]): void
   // where the light of the piece comes from, when it is a lamp
   light(from: Point): void
+  // how heavy what is built next is, next to the rest
+  weigh(density: number): void
 }
 
 function circle(x: number, y: number, radius: number, count = 24) {
@@ -158,6 +160,9 @@ export function createPieces(scale: number) {
           corners.map((p) => at(p[0], p[1], p[2])),
           crop,
         )
+      },
+      weigh(density) {
+        sketch.density = density
       },
       light(from) {
         sketch.light = at(from[0], from[1], from[2])

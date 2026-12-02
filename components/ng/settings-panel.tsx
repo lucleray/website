@@ -5,6 +5,7 @@ import {
   changeTheme,
   defaults,
   deskSizes,
+  gravities,
   sizes,
   weights,
   FontName,
@@ -318,6 +319,22 @@ export function SettingsPanel({ settings, onChange, onClose }: Props) {
           </label>
         </div>
       </div>
+
+      <label className={styles.field}>
+        <span className={styles.label}>
+          Gravity
+          <span className={styles.value}>{settings.gravity.toFixed(2)}</span>
+        </span>
+        <input
+          className={styles.range}
+          type="range"
+          min={gravities.min}
+          max={gravities.max}
+          step={0.05}
+          value={settings.gravity}
+          onChange={(event) => set({ gravity: Number(event.target.value) })}
+        />
+      </label>
     </div>
   )
 }

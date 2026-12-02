@@ -51,6 +51,7 @@ export function Scene({ children }: { children: React.ReactNode }) {
         world.setLooks(settings.objects)
         world.setDesk(settings.desk, settings.hidden)
         world.setLamp(settings.lamp)
+        world.setGravity(settings.gravity)
       })
 
     // cmd+, (ctrl+, elsewhere than on a Mac) opens the settings panel
@@ -82,6 +83,7 @@ export function Scene({ children }: { children: React.ReactNode }) {
     world.setLooks(settings.objects)
     world.setDesk(settings.desk, settings.hidden)
     world.setLamp(settings.lamp)
+    world.setGravity(settings.gravity)
   }, [settings])
 
   function change(next: Settings) {
