@@ -5,6 +5,7 @@ import {
   changeTheme,
   defaults,
   deskSizes,
+  weights,
   FontName,
   fonts,
   ObjectName,
@@ -156,6 +157,22 @@ export function SettingsPanel({ settings, onChange, onClose }: Props) {
             ))}
           </select>
         </span>
+      </label>
+
+      <label className={styles.field}>
+        <span className={styles.label}>
+          Boldness
+          <span className={styles.value}>{settings.weight}</span>
+        </span>
+        <input
+          className={styles.range}
+          type="range"
+          min={weights.min}
+          max={weights.max}
+          step={50}
+          value={settings.weight}
+          onChange={(event) => set({ weight: Number(event.target.value) })}
+        />
       </label>
 
       <label className={styles.field}>

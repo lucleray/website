@@ -94,7 +94,11 @@ export function Scene({ children }: { children: React.ReactNode }) {
 
       <main
         ref={pageRef}
-        style={{ color: theme.text, fontFamily: fontFamilies[settings.font] }}
+        style={{
+          color: theme.text,
+          fontFamily: fontFamilies[settings.font],
+          fontWeight: settings.weight,
+        }}
       >
         {children}
       </main>

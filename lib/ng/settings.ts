@@ -53,6 +53,8 @@ export type Style = keyof typeof styles
 
 export interface Settings {
   font: FontName
+  // how bold the text is, from 200 (light) to 800 (very bold)
+  weight: number
   // the name of one of the themes above, or of one of `custom`
   theme: string
   // the themes made in the settings panel, by name
@@ -72,12 +74,19 @@ const everyObject = (style: Style) => {
 
 export const defaults: Settings = {
   font: 'inter',
+  weight: 400,
   theme: 'dark',
   custom: {},
   objects: everyObject('drawn'),
   desk: 1,
 }
 export const deskSizes = { min: 0.5, max: 1.6 }
+export const weights = { min: 200, max: 800 }
+
+const between = (value: unknown, range: { min: number; max: number }) =>
+  typeof value === 'number'
+    ? Math.min(Math.max(value, range.min), range.max)
+    : null
 
 export function themeOf(settings: Settings) {
   return (
@@ -142,16 +151,14 @@ export function loadSettings(): Settings {
 
     return {
       font: saved.font in fonts ? saved.font : defaults.font,
+      weight: between(saved.weight, weights) || defaults.weight,
       theme:
         themes[saved.theme] || custom[saved.theme]
           ? saved.theme
           : defaults.theme,
       custom,
       objects: shown,
-      desk:
-        typeof saved.desk === 'number'
-          ? Math.min(Math.max(saved.desk, deskSizes.min), deskSizes.max)
-          : defaults.desk,
+      desk: between(saved.desk, deskSizes) || defaults.desk,
     }
   } catch (err) {
     return defaults

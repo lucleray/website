@@ -28,7 +28,7 @@ const text: React.CSSProperties = {
 const paragraph: React.CSSProperties = {
   margin: '0 0 1.2em 0',
   fontSize: 'inherit',
-  fontWeight: 400,
+  fontWeight: 'inherit',
   lineHeight: 'inherit',
   letterSpacing: 0,
 }
