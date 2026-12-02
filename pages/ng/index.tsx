@@ -63,7 +63,9 @@ export default function NgPage() {
 
       <div style={layout}>
         <div style={text}>
-          <h1 style={paragraph}>Hi, I'm Luc</h1>
+          <h1 style={paragraph}>
+            Hi, I'm <Out href="https://twitter.com/lucleray">@lucleray</Out>
+          </h1>
 
           <p style={paragraph}>
             I'm a french software engineer working at{' '}
@@ -72,7 +74,7 @@ export default function NgPage() {
 
           <p style={paragraph}>
             I started building websites{' '}
-            <Out href="http://lu.leray.free.fr/acceuil.html">15 years ago</Out>{' '}
+            <Out href="http://lu.leray.free.fr/acceuil.html">20 years ago</Out>{' '}
             with XHTML, Notepad++ and EasyPHP.
           </p>
 
