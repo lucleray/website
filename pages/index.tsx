@@ -78,7 +78,7 @@ export default function NgPage() {
 
           <p style={paragraph}>
             Previously, I cofounded{' '}
-            <Out href="https://sequence.work">Sequence</Out> and worked at{' '}
+            <Out href="https://sequencework.vercel.app/">Sequence</Out> and worked at{' '}
             <Out href="https://supahands.com">Supahands</Out>,{' '}
             <Out href="https://worldline.com/">Worldline</Out> and{' '}
             <Out href="https://contentsquare.com">Content-Square</Out>.
