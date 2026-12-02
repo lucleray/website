@@ -5,9 +5,9 @@ import { buildDesk } from './desk'
 import type { Materials, Sketch, Style, Surface } from './sketch'
 
 // The world is measured in CSS pixels and laid over the page: its origin is
-// the top left corner of the page, the plane z = 0 lines up with the screen
-// and the camera follows the scroll. The text of the page stays behind, in
-// the DOM, where nothing can touch it.
+// the top left corner of the page and the plane z = 0 lines up with it. It
+// is as large as the page and scrolls with it. The text of the page stays
+// behind, in the DOM, where nothing can touch it.
 
 const FOV = 30
 // nothing weighs anything, but everything slows down a little
@@ -247,7 +247,6 @@ export async function createWorld(
   let height = 0
   let pageWidth = 0
   let pageHeight = 0
-  let scroll = -1
   let dirty = true
   let frame = 0
   let last = performance.now()
@@ -724,17 +723,6 @@ export async function createWorld(
 
     let moving = false
 
-    // the camera follows the scroll of the page
-    if (window.scrollY !== scroll) {
-      scroll = window.scrollY
-      camera.position.set(
-        width / 2,
-        -scroll - height / 2,
-        height / 2 / Math.tan((FOV * Math.PI) / 360),
-      )
-      camera.updateMatrixWorld()
-      moving = true
-    }
     if (grab) rayAt(grab.at).intersectPlane(grab.plane, grab.target)
 
     if (moved && !grab && !returning && now - letGo > REST) {
@@ -773,7 +761,8 @@ export async function createWorld(
     // device is too slow to draw it all the time.
     let swaying = false
     if (!calm) {
-      const seen = scroll + height > desk.top && scroll < desk.bottom
+      const top = window.scrollY
+      const seen = top + window.innerHeight > desk.top && top < desk.bottom
       const breeze = seen && quality < 2 ? BREEZE : 0
       wind.wanted = Math.max(wind.wanted * Math.exp(-dt * 0.7), breeze)
       wind.pushed *= Math.exp(-dt * 1.2)
@@ -801,6 +790,10 @@ export async function createWorld(
     if (!moving && !dirty && !swaying) return
     // the breeze alone is slow enough to be drawn every other time
     if (!moving && !dirty && ticks++ % 2 === 1) return
+    draw()
+  }
+
+  function draw() {
     dirty = false
     drew = true
 
@@ -824,9 +817,17 @@ export async function createWorld(
 
       renderer.setPixelRatio(sharpness())
       renderer.setSize(width, height)
+      // the camera looks at the middle of the page, from far enough to see
+      // all of it
       camera.aspect = width / height
       camera.updateProjectionMatrix()
-      scroll = -1
+      camera.position.set(
+        width / 2,
+        -height / 2,
+        height / 2 / Math.tan((FOV * Math.PI) / 360),
+      )
+      camera.updateMatrixWorld()
+      stale = true
     }
 
     // The desk is laid out again when the page changes: always when its
@@ -847,6 +848,9 @@ export async function createWorld(
       }, 150)
     }
     dirty = true
+
+    // the canvas is empty after it changed size: it is drawn right away
+    if (items.length > 0) draw()
   }
 
   const observer = new ResizeObserver(resize)

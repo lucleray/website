@@ -110,28 +110,31 @@ export function Scene({ children }: { children: React.ReactNode }) {
         <style>{`body { background: ${theme.background}; }`}</style>
       </Head>
 
-      <main
-        ref={pageRef}
-        style={{
-          color: theme.text,
-          fontFamily: fontFamilies[settings.font],
-          fontWeight: settings.weight,
-          ['--ng-size' as string]: settings.size,
-        }}
-      >
-        {children}
-      </main>
+      {/* the world is laid over the page, and scrolls with it */}
+      <div style={{ position: 'relative' }}>
+        <main
+          ref={pageRef}
+          style={{
+            color: theme.text,
+            fontFamily: fontFamilies[settings.font],
+            fontWeight: settings.weight,
+            ['--ng-size' as string]: settings.size,
+          }}
+        >
+          {children}
+        </main>
 
-      <div
-        ref={containerRef}
-        style={{
-          position: 'fixed',
-          inset: 0,
-          zIndex: 1,
-          overflow: 'hidden',
-          pointerEvents: 'none',
-        }}
-      />
+        <div
+          ref={containerRef}
+          style={{
+            position: 'absolute',
+            inset: 0,
+            zIndex: 1,
+            overflow: 'hidden',
+            pointerEvents: 'none',
+          }}
+        />
+      </div>
 
       {open && (
         <SettingsPanel

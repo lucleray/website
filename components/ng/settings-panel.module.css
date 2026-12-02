@@ -322,6 +322,13 @@
     cursor: default;
   }
 
+  /* the button is in the middle, where a thumb finds it */
+  .opener {
+    right: auto;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+
   .spacer {
     display: block;
     height: 46dvh;

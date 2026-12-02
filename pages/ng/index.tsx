@@ -12,7 +12,8 @@ const layout: React.CSSProperties = {
   alignContent: 'center',
   gap: 'clamp(32px, 7vw, 120px)',
   boxSizing: 'border-box',
-  minHeight: '100dvh',
+  // as tall as the screen, whether or not the bars of a phone's browser show
+  minHeight: '100svh',
   maxWidth: 1400,
   margin: '0 auto',
   padding: 'clamp(32px, 7vw, 96px)',
@@ -36,7 +37,7 @@ const paragraph: React.CSSProperties = {
 
 const desk: React.CSSProperties = {
   flex: '2.2 1 300px',
-  height: 'min(70dvh, 78vw)',
+  height: 'min(70svh, 78vw)',
 }
 
 function Out({ href, children }: { href: string; children: React.ReactNode }) {
