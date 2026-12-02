@@ -9,7 +9,7 @@ import {
   themeOf,
 } from '../../lib/ng/settings'
 import { fontFamilies, fontVariables } from './fonts'
-import { SettingsPanel } from './settings-panel'
+import { SettingsButton, SettingsPanel } from './settings-panel'
 
 type World = Awaited<
   ReturnType<typeof import('../../lib/ng/world').createWorld>
@@ -122,12 +122,14 @@ export function Scene({ children }: { children: React.ReactNode }) {
         }}
       />
 
-      {open && (
+      {open ? (
         <SettingsPanel
           settings={settings}
           onChange={change}
           onClose={() => setOpen(false)}
         />
+      ) : (
+        <SettingsButton color={theme.lines} onClick={() => setOpen(true)} />
       )}
     </div>
   )

@@ -17,6 +17,11 @@
   letter-spacing: 0.03em;
   user-select: none;
   -webkit-user-select: none;
+
+  /* on a screen that is not tall enough, it scrolls */
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 /* the panel is moved by its header */
@@ -28,6 +33,12 @@
   padding: 12px 10px 12px 18px;
   cursor: grab;
   touch-action: none;
+
+  /* it stays in sight when the panel scrolls */
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--background);
 }
 
 .header:active {
@@ -237,4 +248,62 @@
   border-bottom: 2px solid var(--background);
   border-left: 2px solid var(--background);
   transform: translateY(-1px) rotate(-45deg);
+}
+
+/* the discreet button that opens the settings, in a corner of the page */
+.opener {
+  all: unset;
+  position: fixed;
+  right: 12px;
+  bottom: 12px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  opacity: 0.3;
+  cursor: pointer;
+  transition: opacity 0.2s;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.opener:hover,
+.opener:focus-visible {
+  opacity: 0.9;
+}
+
+/* room under the page for the drawer of small screens */
+.spacer {
+  display: none;
+}
+
+/* On a small screen, the panel is a drawer at the bottom of the screen: the
+   page scrolls above it. */
+@media (max-width: 600px) {
+  .panel {
+    top: auto !important;
+    right: 0;
+    bottom: 0;
+    left: 0 !important;
+    width: auto;
+    max-height: 46dvh;
+    padding-bottom: calc(18px + env(safe-area-inset-bottom));
+    border-width: 1px 0 0;
+    animation: rise 0.25s ease-out;
+  }
+
+  .header {
+    cursor: default;
+  }
+
+  .spacer {
+    display: block;
+    height: 46dvh;
+  }
+}
+
+@keyframes rise {
+  from {
+    transform: translateY(100%);
+  }
 }
