@@ -9,7 +9,8 @@ import {
 import type { FontName } from '../../lib/ng/settings'
 
 // The serif fonts to try. They are served by the site, and a browser only
-// downloads the one it shows. Their options have to be written out in full.
+// downloads the one it shows. Fraunces, the default one, is there from the
+// start. Their options have to be written out in full.
 const newsreader = Newsreader({
   subsets: ['latin'],
   display: 'swap',
@@ -19,7 +20,6 @@ const newsreader = Newsreader({
 const fraunces = Fraunces({
   subsets: ['latin'],
   display: 'swap',
-  preload: false,
   variable: '--ng-fraunces',
 })
 const sourceSerif = Source_Serif_4({

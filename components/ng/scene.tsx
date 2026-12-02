@@ -39,6 +39,7 @@ export function Scene({ children }: { children: React.ReactNode }) {
           containerRef.current!,
           pageRef.current!,
           settingsRef.current.desk,
+          settingsRef.current.hidden,
         ),
       )
       .then((world) => {
@@ -48,7 +49,7 @@ export function Scene({ children }: { children: React.ReactNode }) {
         const theme = themeOf(settings)
         world.setColors(theme.lines, theme.background)
         world.setLooks(settings.objects)
-        world.setDeskSize(settings.desk)
+        world.setDesk(settings.desk, settings.hidden)
       })
 
     // cmd+, (ctrl+, elsewhere than on a Mac) opens the settings panel
@@ -78,7 +79,7 @@ export function Scene({ children }: { children: React.ReactNode }) {
     if (!world) return
     world.setColors(theme.lines, theme.background)
     world.setLooks(settings.objects)
-    world.setDeskSize(settings.desk)
+    world.setDesk(settings.desk, settings.hidden)
   }, [settings])
 
   function change(next: Settings) {
@@ -90,6 +91,8 @@ export function Scene({ children }: { children: React.ReactNode }) {
     <div className={fontVariables}>
       <Head>
         <meta name="theme-color" content={theme.background} />
+        {/* the page has its background before anything else shows */}
+        <style>{`body { background: ${theme.background}; }`}</style>
       </Head>
 
       <main
@@ -98,6 +101,7 @@ export function Scene({ children }: { children: React.ReactNode }) {
           color: theme.text,
           fontFamily: fontFamilies[settings.font],
           fontWeight: settings.weight,
+          ['--ng-size' as string]: settings.size,
         }}
       >
         {children}

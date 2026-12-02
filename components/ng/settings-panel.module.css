@@ -159,7 +159,7 @@
 }
 
 .small {
-  width: 104px;
+  width: 92px;
 }
 
 .small select {
@@ -202,4 +202,39 @@
   justify-self: start;
   margin-left: -8px;
   text-decoration: underline;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.check input {
+  appearance: none;
+  -webkit-appearance: none;
+  display: grid;
+  flex: none;
+  place-content: center;
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  border: 1px solid var(--text);
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.check input:checked {
+  border-color: var(--strong);
+  background: var(--strong);
+}
+
+.check input:checked::after {
+  content: '';
+  width: 7px;
+  height: 3px;
+  border-bottom: 2px solid var(--background);
+  border-left: 2px solid var(--background);
+  transform: translateY(-1px) rotate(-45deg);
 }

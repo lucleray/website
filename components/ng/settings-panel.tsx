@@ -5,6 +5,7 @@ import {
   changeTheme,
   defaults,
   deskSizes,
+  sizes,
   weights,
   FontName,
   fonts,
@@ -176,6 +177,22 @@ export function SettingsPanel({ settings, onChange, onClose }: Props) {
       </label>
 
       <label className={styles.field}>
+        <span className={styles.label}>
+          Text size
+          <span className={styles.value}>{settings.size.toFixed(2)}</span>
+        </span>
+        <input
+          className={styles.range}
+          type="range"
+          min={sizes.min}
+          max={sizes.max}
+          step={0.05}
+          value={settings.size}
+          onChange={(event) => set({ size: Number(event.target.value) })}
+        />
+      </label>
+
+      <label className={styles.field}>
         <span className={styles.label}>Theme</span>
         <span className={styles.select}>
           <select
@@ -260,16 +277,30 @@ export function SettingsPanel({ settings, onChange, onClose }: Props) {
               onChange={(style) => onChange(setEveryObject(settings, style))}
             />
           </label>
+          {/* unchecked, an object is taken off the desk */}
           {(Object.keys(objects) as ObjectName[]).map((name) => (
-            <label key={name} className={styles.row}>
-              {objects[name]}
+            <div key={name} className={styles.row}>
+              <label className={styles.check}>
+                <input
+                  type="checkbox"
+                  checked={!settings.hidden.includes(name)}
+                  onChange={(event) =>
+                    set({
+                      hidden: event.target.checked
+                        ? settings.hidden.filter((other) => other !== name)
+                        : settings.hidden.concat(name),
+                    })
+                  }
+                />
+                {objects[name]}
+              </label>
               <Look
                 value={settings.objects[name]}
                 onChange={(style) =>
                   set({ objects: { ...settings.objects, [name]: style } })
                 }
               />
-            </label>
+            </div>
           ))}
         </div>
       </div>

@@ -22,6 +22,12 @@ export const themes: Record<string, Theme> = {
     text: '#111111',
     lines: '#6b6b6b',
   },
+  'dark-red': {
+    label: 'Dark red',
+    background: '#191515',
+    text: '#c2a6a3',
+    lines: '#bababa',
+  },
 }
 
 export const fonts = {
@@ -42,6 +48,7 @@ export const objects = {
   screen: 'Screen',
   laptop: 'Laptop',
   coffee: 'Coffee',
+  detector: 'CO2 monitor',
   plant: 'Plant',
   lamp: 'Lamp',
 }
@@ -55,11 +62,15 @@ export interface Settings {
   font: FontName
   // how bold the text is, from 200 (light) to 800 (very bold)
   weight: number
+  // the size of the text, next to the size it has by default
+  size: number
   // the name of one of the themes above, or of one of `custom`
   theme: string
   // the themes made in the settings panel, by name
   custom: Record<string, Theme>
   objects: Record<ObjectName, Style>
+  // the objects that are not on the desk
+  hidden: ObjectName[]
   // the size of the desk, next to the size it has by default
   desk: number
 }
@@ -73,15 +84,18 @@ const everyObject = (style: Style) => {
 }
 
 export const defaults: Settings = {
-  font: 'inter',
-  weight: 400,
-  theme: 'dark',
+  font: 'fraunces',
+  weight: 300,
+  size: 1,
+  theme: 'dark-red',
   custom: {},
-  objects: everyObject('drawn'),
-  desk: 1,
+  objects: everyObject('photo'),
+  hidden: [],
+  desk: 1.25,
 }
 export const deskSizes = { min: 0.5, max: 1.6 }
 export const weights = { min: 200, max: 800 }
+export const sizes = { min: 0.7, max: 2 }
 
 const between = (value: unknown, range: { min: number; max: number }) =>
   typeof value === 'number'
@@ -90,7 +104,9 @@ const between = (value: unknown, range: { min: number; max: number }) =>
 
 export function themeOf(settings: Settings) {
   return (
-    themes[settings.theme] || settings.custom[settings.theme] || themes.dark
+    themes[settings.theme] ||
+    settings.custom[settings.theme] ||
+    themes[defaults.theme]
   )
 }
 
@@ -124,7 +140,7 @@ export function changeTheme(
 export function removeTheme(settings: Settings): Settings {
   const custom = { ...settings.custom }
   delete custom[settings.theme]
-  return { ...settings, theme: 'dark', custom }
+  return { ...settings, theme: defaults.theme, custom }
 }
 
 const KEY = 'ng-settings'
@@ -152,12 +168,16 @@ export function loadSettings(): Settings {
     return {
       font: saved.font in fonts ? saved.font : defaults.font,
       weight: between(saved.weight, weights) || defaults.weight,
+      size: between(saved.size, sizes) || defaults.size,
       theme:
         themes[saved.theme] || custom[saved.theme]
           ? saved.theme
           : defaults.theme,
       custom,
       objects: shown,
+      hidden: (Object.keys(objects) as ObjectName[]).filter(
+        (name) => Array.isArray(saved.hidden) && saved.hidden.includes(name),
+      ),
       desk: between(saved.desk, deskSizes) || defaults.desk,
     }
   } catch (err) {

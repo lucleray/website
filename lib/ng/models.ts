@@ -8,6 +8,9 @@ import type { Surface } from './sketch'
 export interface Part {
   geometry: THREE.BufferGeometry
   surface: Surface
+  // for what bends in the wind: the point it bends around, and a number
+  // that makes it move a little differently from the other parts
+  sway?: { pivot: Point; phase: number }
 }
 
 type Point = [number, number, number]
@@ -15,9 +18,11 @@ type Point = [number, number, number]
 const BLACK = '#1b1b1d'
 const FRAME = '#f1f0ec'
 const WOOD = '#b97c3a'
-const ALUMINIUM = '#8d8e92'
-const GLAZE = '#6f9a86'
-const WHITE = '#f4f2ec'
+const OAK = '#c79a5e'
+const SPACE_GREY = '#3a3837'
+const CERAMIC = '#f1ede4'
+const COBALT = '#2b3190'
+const WHITE = '#f4f4f2'
 const POT = '#3d4046'
 const SOIL = '#2c2119'
 const STEM = '#7fa35f'
@@ -140,41 +145,41 @@ export function screen(): Part[] {
 }
 
 // My laptop, a MacBook Pro 14": 31.26 cm wide, 22.12 cm deep and 1.55 cm
-// thick. It is open on a stand, and seen from the back of its lid.
+// thick. It is closed, and stands on its long side in an oak dock.
 export function laptop(): Part[] {
-  const tilt = (geometry: THREE.BufferGeometry) =>
-    geometry.rotateX(-0.3).translate(-0.55, 0.9, -0.22)
+  const stand = (geometry: THREE.BufferGeometry) =>
+    geometry.translate(-0.55, 0.8866, -0.22)
   const logo = (points: [number, number][]) =>
-    tilt(
+    stand(
       new THREE.ShapeGeometry(
         new THREE.Shape(
           points.map(([x, y]) => new THREE.Vector2(x * 0.05, y * 0.05)),
         ),
-      ).translate(0, 0, 0.0032),
+      ).translate(0, 0, 0.0082),
     )
 
   return [
-    colored(tilt(slab(0.3126, 0.2212, 0.005, 0.012)), ALUMINIUM),
-    colored(logo(APPLE), '#c9cace'),
-    colored(logo(LEAF), '#c9cace'),
-    colored(
-      slab(0.3126, 0.2212, 0.011, 0.012)
-        .rotateX(-Math.PI / 2)
-        .translate(-0.55, 0.785, -0.298),
-      ALUMINIUM,
-    ),
-    colored(box(-0.55, 0.7695, -0.29, 0.22, 0.019, 0.18), '#cfd0d3'),
+    colored(stand(slab(0.3126, 0.2212, 0.0155, 0.012)), SPACE_GREY),
+    colored(logo(APPLE), '#5d5b59'),
+    colored(logo(LEAF), '#5d5b59'),
+    colored(box(-0.55, 0.772, -0.22, 0.2, 0.008, 0.1), OAK),
+    colored(box(-0.55, 0.7855, -0.189, 0.2, 0.035, 0.038), OAK),
+    colored(box(-0.55, 0.7855, -0.251, 0.2, 0.035, 0.038), OAK),
   ]
 }
 
-// my coffee: the photo of it from above, in its green mug
+// My coffee: the photo of it from above, in its cup, a white one without a
+// handle, painted with two rows of blue squares.
 export function coffee(): Part[] {
   const x = -0.3
   const y = 0.768
   const z = 0.12
+  // the cup is wider at the top
+  const radius = (height: number) =>
+    0.0325 + (0.0075 * (height - 0.003)) / 0.073
 
   // only the middle of the photo, where the coffee is
-  const top = new THREE.CircleGeometry(0.039, 32)
+  const top = new THREE.CircleGeometry(0.0345, 32)
   const uv = top.attributes.uv
   for (let i = 0; i < uv.count; i++) {
     uv.setXY(
@@ -184,43 +189,109 @@ export function coffee(): Part[] {
     )
   }
 
+  // the squares, laid on the side of the cup
+  const positions: number[] = []
+  const corner = (angle: number, height: number) => {
+    const out = radius(height) + 0.0004
+    return [x + out * Math.cos(angle), y + height, z + out * Math.sin(angle)]
+  }
+  ;[
+    [0.012, 0.036],
+    [0.042, 0.066],
+  ].forEach(([low, high]) => {
+    for (let square = 0; square < 8; square++) {
+      for (let step = 0; step < 4; step++) {
+        const from = ((square + 0.14 + 0.18 * step) / 8) * Math.PI * 2
+        const to = ((square + 0.14 + 0.18 * (step + 1)) / 8) * Math.PI * 2
+        positions.push(
+          ...corner(from, low),
+          ...corner(to, low),
+          ...corner(to, high),
+          ...corner(from, low),
+          ...corner(to, high),
+          ...corner(from, high),
+        )
+      }
+    }
+  })
+  const squares = new THREE.BufferGeometry()
+  squares.setAttribute(
+    'position',
+    new THREE.Float32BufferAttribute(positions, 3),
+  )
+  squares.computeVertexNormals()
+
   return [
     colored(
       turned(x, y, z, [
         [0, 0],
-        [0.028, 0],
-        [0.041, 0.004],
-        [0.045, 0.03],
-        [0.045, 0.086],
-        [0.039, 0.086],
-        [0.039, 0.076],
+        [0.03, 0],
+        [0.0325, 0.003],
+        [0.04, 0.076],
+        [0.037, 0.076],
+        [0.0345, 0.064],
       ]),
-      GLAZE,
+      CERAMIC,
     ),
-    colored(
-      new THREE.RingGeometry(0.039, 0.045, 28)
-        .rotateX(-Math.PI / 2)
-        .translate(x, y + 0.0862, z),
-      WHITE,
-    ),
-    colored(
-      new THREE.CylinderGeometry(0.0388, 0.0388, 0.012, 28, 1, true).translate(
-        x,
-        y + 0.08,
-        z,
-      ),
-      WHITE,
-    ),
+    colored(squares, COBALT),
     {
-      geometry: top.rotateX(-Math.PI / 2).translate(x, y + 0.079, z),
+      geometry: top.rotateX(-Math.PI / 2).translate(x, y + 0.066, z),
       surface: { photo: '/assets/ng/coffee.jpg' },
     },
-    colored(
-      new THREE.TorusGeometry(0.024, 0.0055, 8, 16, Math.PI)
-        .rotateZ(-Math.PI / 2)
-        .translate(x + 0.045, y + 0.045, z),
-      GLAZE,
-    ),
+  ]
+}
+
+// The front of the CO2 monitor in its photo, which was not taken from the
+// front: its four corners, clockwise from the top left one, measured from
+// the top left of the photo.
+const DISPLAY = [
+  [0.106, 0.063],
+  [0.931, 0.177],
+  [0.833, 0.909],
+  [0.033, 0.686],
+]
+
+// where a point of that front, from (0, 0) at its top left to (1, 1) at its
+// bottom right, is in the photo
+function inPhoto(s: number, t: number) {
+  const [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = DISPLAY
+  const dx1 = x1 - x2
+  const dx2 = x3 - x2
+  const dy1 = y1 - y2
+  const dy2 = y3 - y2
+  const sx = x0 - x1 + x2 - x3
+  const sy = y0 - y1 + y2 - y3
+  const g = (sx * dy2 - dx2 * sy) / (dx1 * dy2 - dx2 * dy1)
+  const h = (dx1 * sy - sx * dy1) / (dx1 * dy2 - dx2 * dy1)
+  const w = g * s + h * t + 1
+  return [
+    ((x1 - x0 + g * x1) * s + (x3 - x0 + h * x3) * t + x0) / w,
+    ((y1 - y0 + g * y1) * s + (y3 - y0 + h * y3) * t + y0) / w,
+  ]
+}
+
+// my CO2 monitor: the photo of its front, on a white body that leans back
+export function detector(): Part[] {
+  const lean = (geometry: THREE.BufferGeometry) =>
+    geometry.rotateX(-0.2).translate(-0.63, 0.809, -0.06)
+
+  // the photo covers the front but for its round corners
+  const front = new THREE.PlaneGeometry(0.074, 0.074, 6, 6)
+  const position = front.attributes.position
+  for (let i = 0; i < position.count; i++) {
+    const [u, v] = inPhoto(
+      0.5 + position.getX(i) / 0.082,
+      0.5 - position.getY(i) / 0.082,
+    )
+    front.attributes.uv.setXY(i, u, 1 - v)
+  }
+
+  return [
+    colored(lean(slab(0.082, 0.082, 0.024, 0.012)), WHITE),
+    {
+      geometry: lean(front.translate(0, 0, 0.0123)),
+      surface: { photo: '/assets/ng/detector.jpg' },
+    },
   ]
 }
 
@@ -326,8 +397,10 @@ export function plant(): Part[] {
       out,
       reach * 0.25,
     )
-    parts.push(
-      colored(
+    // the stem and its leaf bend together, from the foot of the stem
+    const sway = { pivot: foot.toArray(), phase: i * 1.3 }
+    parts.push({
+      ...colored(
         new THREE.TubeGeometry(
           new THREE.QuadraticBezierCurve3(foot, bend, tip),
           10,
@@ -336,7 +409,8 @@ export function plant(): Part[] {
         ),
         STEM,
       ),
-    )
+      sway,
+    })
 
     // the leaf goes on from the end of its stem, its face turned up
     const along = out
@@ -360,6 +434,7 @@ export function plant(): Part[] {
     parts.push({
       geometry,
       surface: { photo: '/assets/ng/leaf.jpg', cutout: true },
+      sway,
     })
   })
 

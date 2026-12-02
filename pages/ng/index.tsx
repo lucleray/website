@@ -21,7 +21,8 @@ const layout: React.CSSProperties = {
 const text: React.CSSProperties = {
   flex: '1 1 260px',
   maxWidth: '24em',
-  fontSize: 'clamp(16px, 1.5vw, 20px)',
+  // the size of the text can be changed in the settings
+  fontSize: 'calc(clamp(16px, 1.5vw, 20px) * var(--ng-size, 1))',
   lineHeight: 1.6,
 }
 

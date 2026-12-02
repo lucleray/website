@@ -41,11 +41,13 @@ interface Point {
 }
 
 // `page` holds the text, and an element marked `data-desk` that makes room
-// for the desk. `size` scales the desk from the size of that room.
+// for the desk. `size` scales the desk from the size of that room, and the
+// `hidden` objects are left out of it.
 export async function createWorld(
   container: HTMLElement,
   page: HTMLElement,
   size = 1,
+  hidden: string[] = [],
 ) {
   const RAPIER = await import('@dimforge/rapier3d-compat')
   await RAPIER.init()
@@ -169,6 +171,7 @@ export async function createWorld(
     })
   }
 
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   const world = new RAPIER.World({ x: 0, y: 0, z: 0 })
   world.lengthUnit = 30
 
@@ -190,6 +193,9 @@ export async function createWorld(
   let returning = 0
 
   let hover: Point | null = null
+  // The wind made by the pointer as it moves: how strong it blows, which
+  // way, and where the pointer was last.
+  const wind = { gust: 0, push: 0, x: 0, y: 0, still: true }
   let pointer: number | null = null
   let grab: {
     item: Item
@@ -236,8 +242,11 @@ export async function createWorld(
     const box = room ? room.getBoundingClientRect() : null
     if (!box || box.width === 0 || box.height === 0) return
 
-    const scale =
-      Math.min(box.width / DESK.width, box.height / DESK.height) * size
+    // as large as asked, but never wider than the page
+    const scale = Math.min(
+      Math.min(box.width / DESK.width, box.height / DESK.height) * size,
+      (page.offsetWidth - 16) / DESK.width,
+    )
     const quaternion = new THREE.Quaternion().setFromEuler(
       new THREE.Euler(DESK.pitch, DESK.yaw, 0),
     )
@@ -259,6 +268,14 @@ export async function createWorld(
     ).sub(bounds.getCenter(new THREE.Vector3()))
 
     pieces.forEach(({ name, object, sketch }) => {
+      // a hidden object only helped to find where the desk goes
+      if (hidden.indexOf(name) !== -1) {
+        object.traverse((child) => {
+          const geometry = (child as THREE.Mesh).geometry
+          if (geometry) geometry.dispose()
+        })
+        return
+      }
       object.position.add(shift)
       const { x, y, z } = object.position
       const body = world.createRigidBody(
@@ -458,6 +475,16 @@ export async function createWorld(
 
   function onPointerMove(event: PointerEvent) {
     const point = locate(event)
+    if (!calm) {
+      const x = point.x - wind.x
+      const y = point.y - wind.y
+      if (Math.hypot(x, y) < 300) {
+        wind.gust = Math.min(wind.gust + Math.hypot(x, y) / 500, 1)
+        wind.push = Math.min(Math.max(wind.push + x / 500, -1), 1)
+      }
+    }
+    wind.x = point.x
+    wind.y = point.y
     if (!grab) {
       if (event.pointerType === 'mouse') hover = onControl(event) ? null : point
       if (hover === null) setCursor('')
@@ -526,6 +553,17 @@ export async function createWorld(
       }
     }
 
+    // the wind dies down, and what bends in it goes back to its place
+    if (wind.gust > 0.004 || !wind.still) {
+      wind.still = wind.gust <= 0.004
+      wind.gust = wind.still ? 0 : wind.gust * Math.exp(-dt * 1.1)
+      wind.push = wind.still ? 0 : wind.push * Math.exp(-dt * 2)
+      items.forEach((item) => {
+        item.sketch.sway(now / 1000, wind.gust, wind.push)
+      })
+      moving = true
+    }
+
     if (hover) {
       setCursor(pick(hover) ? 'grab' : '')
       hover = null
@@ -589,9 +627,11 @@ export async function createWorld(
       showLooks()
       dirty = true
     },
-    setDeskSize(value: number) {
-      if (value === size) return
+    // the size of the desk, and the objects that are not on it
+    setDesk(value: number, without: string[]) {
+      if (value === size && without.join() === hidden.join()) return
       size = value
+      hidden = without
       build()
       dirty = true
     },

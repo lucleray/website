@@ -24,6 +24,7 @@ const COLORS = {
   soil: '#3a2a1f',
   leaves: ['#3f8f4a', '#2f7a3f'],
   lamp: '#232325',
+  laptop: '#3a3837',
 }
 
 // a disc lying flat, for what fills a cup or a pot
@@ -172,31 +173,60 @@ export function buildDesk(scale: number) {
     line(screen, true)
   })
 
-  // laptop on its stand, seen from the back of its lid
-  piece('laptop', [-0.55, 0.88, -0.2], ({ box, sketch, at, paint, model }) => {
+  // laptop, closed and standing in its dock
+  piece('laptop', [-0.55, 0.88, -0.22], ({ box, sketch, paint, model }) => {
     model(models.laptop())
-    paint(COLORS.metal)
-    const lid = box(-0.55, 0.9, -0.22, 0.32, 0.22, 0.012, -0.3)
+    paint(COLORS.laptop)
+    const lid = box(-0.55, 0.8866, -0.22, 0.3126, 0.2212, 0.0155)
     const logo = (points: [number, number][]) =>
       points.map(([x, y]) =>
         new THREE.Vector3(
           x * 0.085 * scale,
           y * 0.085 * scale,
-          0.008 * scale,
+          0.01 * scale,
         ).applyMatrix4(lid),
       )
     sketch.line(logo(APPLE), true)
     sketch.line(logo(LEAF), true)
 
-    const wedge = [
-      [0, 0],
-      [0.13, 0],
-      [0, 0.05],
-    ].map(([u, v]) => new THREE.Vector2(u * scale, v * scale))
-    const matrix = new THREE.Matrix4()
-      .makeRotationY(-Math.PI / 2)
-      .setPosition(at(-0.55, 0.768, -0.2))
-    sketch.prism(wedge, -0.1 * scale, 0.1 * scale, matrix)
+    // the dock that holds it
+    paint(COLORS.wood)
+    box(-0.55, 0.7855, -0.189, 0.2, 0.035, 0.038)
+    box(-0.55, 0.7855, -0.251, 0.2, 0.035, 0.038)
+  })
+
+  // CO2 monitor, leaning back in front of the laptop
+  piece('detector', [-0.63, 0.809, -0.06], ({ box, sketch, paint, model }) => {
+    model(models.detector())
+    paint(COLORS.plastic)
+    const front = box(-0.63, 0.809, -0.06, 0.082, 0.082, 0.024, -0.2)
+    const display = (points: [number, number][]) =>
+      points.map(([x, y]) =>
+        new THREE.Vector3(x * scale, y * scale, 0.0125 * scale).applyMatrix4(
+          front,
+        ),
+      )
+    sketch.line(
+      display([
+        [-0.032, -0.03],
+        [0.032, -0.03],
+        [0.032, 0.03],
+        [-0.032, 0.03],
+      ]),
+      true,
+    )
+    sketch.line(
+      display([
+        [-0.024, 0.012],
+        [0.024, 0.012],
+      ]),
+    )
+    sketch.line(
+      display([
+        [-0.024, -0.01],
+        [0.024, -0.01],
+      ]),
+    )
   })
 
   // cup

@@ -16,6 +16,13 @@ export interface Surface {
   color?: string
 }
 
+// what bends in the wind: the point it bends around, and a number that
+// makes it move a little differently from the other parts
+export interface Sway {
+  pivot: THREE.Vector3
+  phase: number
+}
+
 // what a piece is made with
 export interface Materials {
   // the color of the background: it hides what is behind the piece
@@ -68,7 +75,12 @@ export class Sketch {
 
   private plain: THREE.BufferGeometry[] = []
   private painted: THREE.BufferGeometry[] = []
-  private solids: { geometry: THREE.BufferGeometry; surface: Surface }[] = []
+  private solids: {
+    geometry: THREE.BufferGeometry
+    surface: Surface
+    sway?: Sway
+  }[] = []
+  private swaying: { part: THREE.Mesh; phase: number }[] = []
   private materials?: Materials
   private fills: THREE.Mesh[] = []
   private paintedFill?: THREE.Mesh
@@ -168,8 +180,8 @@ export class Sketch {
 
   // A part of the real object, in the shape of `geometry`. When the piece is
   // shown as a photo, these parts replace its drawing.
-  solid(geometry: THREE.BufferGeometry, surface: Surface) {
-    this.solids.push({ geometry, surface })
+  solid(geometry: THREE.BufferGeometry, surface: Surface, sway?: Sway) {
+    this.solids.push({ geometry, surface, sway })
   }
 
   // A photo stretched between four corners, given clockwise from the top
@@ -245,11 +257,18 @@ export class Sketch {
     if (this.solids.length > 0) {
       this.photo = new THREE.Group()
       this.photo.visible = false
-      this.solids.forEach(({ geometry, surface }) => {
+      this.solids.forEach(({ geometry, surface, sway }) => {
         const material = surface.photo
           ? materials.photo(surface.photo, Boolean(surface.cutout))
           : materials.solid(surface.color)
-        this.photo.add(new THREE.Mesh(geometry, material))
+        const part = new THREE.Mesh(geometry, material)
+        if (sway) {
+          // it turns around its pivot
+          geometry.translate(-sway.pivot.x, -sway.pivot.y, -sway.pivot.z)
+          part.position.copy(sway.pivot)
+          this.swaying.push({ part, phase: sway.phase })
+        }
+        this.photo.add(part)
       })
       this.object.add(this.photo)
     }
@@ -267,6 +286,18 @@ export class Sketch {
     if (this.photo) this.photo.visible = photo
     this.drawing.forEach((part) => {
       part.visible = !photo
+    })
+  }
+
+  // Moves what bends in the wind: `gust` is how strong it blows, from 0 to
+  // 1, and `push` which way, from -1 (to the left) to 1.
+  sway(time: number, gust: number, push: number) {
+    this.swaying.forEach(({ part, phase }) => {
+      part.rotation.set(
+        gust * 0.09 * Math.sin(time * 1.9 + phase * 1.7),
+        0,
+        -push * 0.14 + gust * 0.09 * Math.sin(time * 2.6 + phase),
+      )
     })
   }
 

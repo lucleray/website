@@ -158,10 +158,17 @@ export function createPieces(scale: number) {
         )
       },
       model(parts) {
-        parts.forEach(({ geometry, surface }) => {
+        parts.forEach(({ geometry, surface, sway }) => {
           geometry.translate(-origin[0], -origin[1], -origin[2])
           geometry.scale(scale, scale, scale)
-          sketch.solid(geometry, surface)
+          sketch.solid(
+            geometry,
+            surface,
+            sway && {
+              pivot: at(sway.pivot[0], sway.pivot[1], sway.pivot[2]),
+              phase: sway.phase,
+            },
+          )
         })
       },
     })
