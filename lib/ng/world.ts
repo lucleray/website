@@ -15,6 +15,8 @@ const DRAG = 0.5
 const GRAB = { stiffness: 140, damping: 22, spin: 4 }
 // how far pieces can drift to the front or to the back
 const DEPTH = 350
+// how strong the wind is when nothing makes more of it, from 0 to 1
+const BREEZE = 0.4
 // how long the pieces stay where they were left, and how long they take to
 // go back to their place, in milliseconds
 const REST = 4000
@@ -202,9 +204,10 @@ export async function createWorld(
   let returning = 0
 
   let hover: Point | null = null
-  // The wind made by the pointer as it moves: how strong it blows, which
-  // way, and where the pointer was last.
-  const wind = { gust: 0, push: 0, x: 0, y: 0, still: true }
+  // The wind: how strong it blows and which way, how strong and which way
+  // it is going to, and where the pointer was last. There is always a
+  // breeze, and the pointer makes more wind as it moves.
+  const wind = { gust: 0, push: 0, wanted: BREEZE, pushed: 0, x: 0, y: 0 }
   let pointer: number | null = null
   let grab: {
     item: Item
@@ -489,13 +492,11 @@ export async function createWorld(
 
   function onPointerMove(event: PointerEvent) {
     const point = locate(event)
-    if (!calm) {
-      const x = point.x - wind.x
-      const y = point.y - wind.y
-      if (Math.hypot(x, y) < 300) {
-        wind.gust = Math.min(wind.gust + Math.hypot(x, y) / 500, 1)
-        wind.push = Math.min(Math.max(wind.push + x / 500, -1), 1)
-      }
+    const x = point.x - wind.x
+    const y = point.y - wind.y
+    if (Math.hypot(x, y) < 300) {
+      wind.wanted = Math.min(wind.wanted + Math.hypot(x, y) / 900, 1)
+      wind.pushed = Math.min(Math.max(wind.pushed + x / 700, -1), 1)
     }
     wind.x = point.x
     wind.y = point.y
@@ -567,15 +568,16 @@ export async function createWorld(
       }
     }
 
-    // the wind dies down, and what bends in it goes back to its place
-    if (wind.gust > 0.004 || !wind.still) {
-      wind.still = wind.gust <= 0.004
-      wind.gust = wind.still ? 0 : wind.gust * Math.exp(-dt * 1.1)
-      wind.push = wind.still ? 0 : wind.push * Math.exp(-dt * 2)
+    // the wind follows the pointer softly, then dies down to a breeze
+    if (!calm) {
+      wind.wanted = Math.max(wind.wanted * Math.exp(-dt * 0.7), BREEZE)
+      wind.pushed *= Math.exp(-dt * 1.2)
+      const ease = 1 - Math.exp(-dt * 2)
+      wind.gust += (wind.wanted - wind.gust) * ease
+      wind.push += (wind.pushed - wind.push) * ease
       items.forEach((item) => {
-        item.sketch.sway(now / 1000, wind.gust, wind.push)
+        if (item.sketch.sway(now / 1000, wind.gust, wind.push)) moving = true
       })
-      moving = true
     }
 
     if (hover) {

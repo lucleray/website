@@ -294,16 +294,19 @@ export class Sketch {
     })
   }
 
-  // Moves what bends in the wind: `gust` is how strong it blows, from 0 to
-  // 1, and `push` which way, from -1 (to the left) to 1.
+  // Moves what bends in the wind, slowly: `gust` is how strong it blows,
+  // from 0 to 1, and `push` which way, from -1 (to the left) to 1. Says
+  // whether anything moved.
   sway(time: number, gust: number, push: number) {
+    if (!this.photo || !this.photo.visible) return false
     this.swaying.forEach(({ part, phase }) => {
       part.rotation.set(
-        gust * 0.09 * Math.sin(time * 1.9 + phase * 1.7),
+        gust * 0.06 * Math.sin(time * 0.9 + phase * 1.7),
         0,
-        -push * 0.14 + gust * 0.09 * Math.sin(time * 2.6 + phase),
+        -push * 0.07 + gust * 0.07 * Math.sin(time * 1.2 + phase),
       )
     })
+    return this.swaying.length > 0
   }
 
   // makes a box as large as needed to hold the piece
