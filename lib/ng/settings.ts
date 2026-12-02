@@ -47,6 +47,8 @@ export const objects = {
   table: 'Table',
   screen: 'Screen',
   laptop: 'Laptop',
+  keyboard: 'Keyboard',
+  mouse: 'Mouse',
   coffee: 'Coffee',
   detector: 'CO2 monitor',
   plant: 'Plant',

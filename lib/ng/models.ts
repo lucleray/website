@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { Surface } from './sketch'
 
 // The real objects of my desk, built from their photos and their sizes. Like
@@ -148,17 +149,104 @@ export function table(): Part[] {
   return parts
 }
 
-// my screen, an LG UltraFine: the photo of its front, on a black body
+// My screen, an LG UltraFine: the photo of its front, on a black body. It
+// shows this very page, in a window that takes most of it.
 export function screen(): Part[] {
   const front = new THREE.PlaneGeometry(0.68, 0.407).translate(0, 1.07, -0.184)
+  const page = new THREE.PlaneGeometry(0.454, 0.3).translate(0, 1.066, -0.1834)
   return [
     {
       geometry: front,
       surface: { photo: '/assets/ng/screen.jpg', glow: true },
     },
+    {
+      geometry: page,
+      surface: { photo: '/assets/ng/site.jpg', glow: true },
+    },
     colored(box(0, 1.07, -0.2, 0.68, 0.407, 0.03), BLACK),
     colored(box(0, 0.9, -0.235, 0.045, 0.25, 0.03), BLACK),
     colored(box(0, 0.774, -0.2, 0.23, 0.012, 0.2), BLACK),
+  ]
+}
+
+// The rows of keys of the keyboard, from the back one to the front one:
+// how wide each key is, next to a letter key.
+const KEYS = [
+  Array(14).fill(14.5 / 14),
+  Array(13).fill(1).concat(1.5),
+  [1.5].concat(Array(13).fill(1)),
+  [1.75].concat(Array(11).fill(1), 1.75),
+  [2.25].concat(Array(10).fill(1), 2.25),
+  [1, 1, 1, 1.25, 5, 1.25, 1, 1, 1, 1],
+]
+
+// My keyboard, an Apple Magic Keyboard: 27.9 cm wide and 11.5 cm deep, in
+// aluminium, with white keys.
+export function keyboard(): Part[] {
+  const y = 0.768
+  const z = 0.17
+  // a letter key takes this much room, and the keys of the back row less
+  const pitch = 0.0185
+  const short = 0.011
+
+  const keys: THREE.BufferGeometry[] = []
+  let back = z - (short + pitch * 5) / 2
+  KEYS.forEach((row, i) => {
+    const deep = i === 0 ? short : pitch
+    let left = (-14.5 * pitch) / 2
+    row.forEach((wide: number) => {
+      keys.push(
+        box(
+          left + (wide * pitch) / 2,
+          y + 0.0075,
+          back + deep / 2,
+          wide * pitch - 0.0025,
+          0.003,
+          deep - 0.0025,
+        ),
+      )
+      left += wide * pitch
+    })
+    back += deep
+  })
+
+  return [
+    colored(
+      slab(0.279, 0.115, 0.006, 0.01)
+        .rotateX(-Math.PI / 2)
+        .translate(0, y + 0.003, z),
+      '#d3d4d8',
+    ),
+    colored(mergeGeometries(keys), WHITE),
+  ]
+}
+
+// My mouse, a Logitech Lift: it stands up and leans, to be held like a
+// handshake. It is 7 cm wide, 10.8 cm long and 7.1 cm tall.
+export function mouse(): Part[] {
+  // a ball, flat under, that leans to the left and gets thinner as it goes up
+  const body = new THREE.SphereGeometry(1, 28, 18)
+  const position = body.attributes.position
+  for (let i = 0; i < position.count; i++) {
+    const up = Math.max(position.getY(i), 0)
+    position.setXYZ(
+      i,
+      0.035 * position.getX(i) * (1 - 0.3 * up) - 0.016 * Math.pow(up, 1.3),
+      0.071 * Math.pow(up, 0.85),
+      0.054 * position.getZ(i) * (1 - 0.18 * up),
+    )
+  }
+  body.computeVertexNormals()
+
+  return [
+    colored(body.translate(0.24, 0.768, 0.17), '#ecebe8'),
+    // its wheel, on the side the fingers are
+    colored(
+      new THREE.CylinderGeometry(0.008, 0.008, 0.006, 14)
+        .rotateZ(Math.PI / 2 - 0.5)
+        .translate(0.262, 0.808, 0.138),
+      '#bcbcbc',
+    ),
   ]
 }
 

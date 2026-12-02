@@ -348,6 +348,58 @@ export function buildDesk(scale: number) {
     sketch.hulls.push(new Float32Array(leaves))
   })
 
+  // keyboard, in front of the screen
+  piece('keyboard', [0, 0.772, 0.17], ({ box, line, paint, model }) => {
+    model(models.keyboard())
+    paint(COLORS.metal)
+    box(0, 0.772, 0.17, 0.279, 0.008, 0.115)
+    // its rows of keys, and the long key of the front one
+    for (let i = 1; i < 6; i++) {
+      const z = 0.1175 + i * 0.0185
+      line([
+        [-0.132, 0.777, z],
+        [0.132, 0.777, z],
+      ])
+    }
+    line(
+      [
+        [-0.048, 0.777, 0.2145],
+        [0.045, 0.777, 0.2145],
+        [0.045, 0.777, 0.2245],
+        [-0.048, 0.777, 0.2245],
+      ],
+      true,
+    )
+  })
+
+  // mouse, on the right of the keyboard: it stands up
+  piece('mouse', [0.24, 0.79, 0.17], ({ sketch, at, line, paint, model }) => {
+    model(models.mouse())
+    paint(COLORS.plastic)
+    const outline: THREE.Vector2[] = []
+    for (let i = 0; i < 28; i++) {
+      const angle = (i / 28) * Math.PI * 2
+      outline.push(
+        new THREE.Vector2(
+          0.033 * scale * Math.cos(angle),
+          0.052 * scale * Math.sin(angle),
+        ),
+      )
+    }
+    sketch.prism(
+      outline,
+      0,
+      0.06 * scale,
+      new THREE.Matrix4()
+        .makeRotationX(-Math.PI / 2)
+        .setPosition(at(0.24, 0.768, 0.17)),
+    )
+    line([
+      [0.24, 0.829, 0.125],
+      [0.24, 0.829, 0.165],
+    ])
+  })
+
   // lamp
   piece(
     'lamp',
