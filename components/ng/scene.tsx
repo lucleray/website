@@ -50,6 +50,7 @@ export function Scene({ children }: { children: React.ReactNode }) {
         world.setColors(theme.lines, theme.background)
         world.setLooks(settings.objects)
         world.setDesk(settings.desk, settings.hidden)
+        world.setLamp(settings.lamp)
       })
 
     // cmd+, (ctrl+, elsewhere than on a Mac) opens the settings panel
@@ -80,6 +81,7 @@ export function Scene({ children }: { children: React.ReactNode }) {
     world.setColors(theme.lines, theme.background)
     world.setLooks(settings.objects)
     world.setDesk(settings.desk, settings.hidden)
+    world.setLamp(settings.lamp)
   }, [settings])
 
   function change(next: Settings) {

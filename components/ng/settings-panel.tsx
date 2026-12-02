@@ -304,6 +304,20 @@ export function SettingsPanel({ settings, onChange, onClose }: Props) {
           ))}
         </div>
       </div>
+
+      <div className={styles.field}>
+        <span className={styles.label}>Experiments</span>
+        <div className={styles.rows}>
+          <label className={styles.check}>
+            <input
+              type="checkbox"
+              checked={settings.lamp}
+              onChange={(event) => set({ lamp: event.target.checked })}
+            />
+            Lamp light
+          </label>
+        </div>
+      </div>
     </div>
   )
 }

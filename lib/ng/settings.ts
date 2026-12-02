@@ -73,6 +73,8 @@ export interface Settings {
   hidden: ObjectName[]
   // the size of the desk, next to the size it has by default
   desk: number
+  // experiments: whether the lamp of the desk lights it
+  lamp: boolean
 }
 
 const everyObject = (style: Style) => {
@@ -92,6 +94,7 @@ export const defaults: Settings = {
   objects: everyObject('photo'),
   hidden: [],
   desk: 1.5,
+  lamp: false,
 }
 export const deskSizes = { min: 0.5, max: 1.6 }
 export const weights = { min: 200, max: 800 }
@@ -179,6 +182,7 @@ export function loadSettings(): Settings {
         (name) => Array.isArray(saved.hidden) && saved.hidden.includes(name),
       ),
       desk: between(saved.desk, deskSizes) || defaults.desk,
+      lamp: saved.lamp === true,
     }
   } catch (err) {
     return defaults

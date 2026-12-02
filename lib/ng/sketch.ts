@@ -18,6 +18,8 @@ export interface Surface {
   // Whether the photo takes the light, like a plain color does. Without it,
   // it shows just as it was taken.
   lit?: boolean
+  // for what shines by itself, like a screen: the light does not change it
+  glow?: boolean
   color?: string
 }
 
@@ -36,7 +38,7 @@ export interface Materials {
   paint: THREE.Material
   line: LineMaterial
   photo(surface: Surface): THREE.Material
-  solid(color: string): THREE.Material
+  solid(color: string, glow: boolean): THREE.Material
 }
 
 // the outline of a prism
@@ -73,6 +75,9 @@ export class Sketch {
   // convex hulls (x, y, z triplets) the piece collides with
   hulls: Float32Array[] = []
   object = new THREE.Group()
+
+  // where the light of the piece comes from, when it is a lamp
+  light: THREE.Vector3 | null = null
 
   // the color of what is added next, when the drawing is colored: without
   // one, it keeps the color of the background
@@ -265,8 +270,9 @@ export class Sketch {
       this.solids.forEach(({ geometry, surface, sway }) => {
         const material = surface.photo
           ? materials.photo(surface)
-          : materials.solid(surface.color)
+          : materials.solid(surface.color, Boolean(surface.glow))
         const part = new THREE.Mesh(geometry, material)
+        part.castShadow = part.receiveShadow = true
         if (sway) {
           // it turns around its pivot
           geometry.translate(-sway.pivot.x, -sway.pivot.y, -sway.pivot.z)

@@ -343,14 +343,20 @@ export function buildDesk(scale: number) {
   })
 
   // lamp
-  piece('lamp', [0.4, 1.1, -0.35], ({ box, bar, cylinder, paint, model }) => {
-    model(models.lamp())
-    paint(COLORS.lamp)
-    box(0.74, 0.745, -0.385, 0.05, 0.07, 0.05)
-    const points = LAMP.arm.concat([LAMP.head])
-    for (let i = 1; i < points.length; i++) bar(points[i - 1], points[i], 0.016)
-    cylinder(LAMP.head[0], LAMP.head[1], LAMP.head[2], 0.09, 0.016)
-  })
+  piece(
+    'lamp',
+    [0.4, 1.1, -0.35],
+    ({ box, bar, cylinder, paint, model, light }) => {
+      model(models.lamp())
+      light([LAMP.head[0], LAMP.head[1] - 0.03, LAMP.head[2]])
+      paint(COLORS.lamp)
+      box(0.74, 0.745, -0.385, 0.05, 0.07, 0.05)
+      const points = LAMP.arm.concat([LAMP.head])
+      for (let i = 1; i < points.length; i++)
+        bar(points[i - 1], points[i], 0.016)
+      cylinder(LAMP.head[0], LAMP.head[1], LAMP.head[2], 0.09, 0.016)
+    },
+  )
 
   return pieces
 }

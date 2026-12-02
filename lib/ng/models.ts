@@ -152,7 +152,10 @@ export function table(): Part[] {
 export function screen(): Part[] {
   const front = new THREE.PlaneGeometry(0.68, 0.407).translate(0, 1.07, -0.184)
   return [
-    { geometry: front, surface: { photo: '/assets/ng/screen.jpg' } },
+    {
+      geometry: front,
+      surface: { photo: '/assets/ng/screen.jpg', glow: true },
+    },
     colored(box(0, 1.07, -0.2, 0.68, 0.407, 0.03), BLACK),
     colored(box(0, 0.9, -0.235, 0.045, 0.25, 0.03), BLACK),
     colored(box(0, 0.774, -0.2, 0.23, 0.012, 0.2), BLACK),
@@ -463,9 +466,9 @@ export const LAMP: { arm: Point[]; head: Point } = {
     [0.74, 0.762, -0.38],
     [0.74, 1.12, -0.38],
     [0.42, 1.5, -0.36],
-    [0, 1.46, -0.25],
+    [0, 1.46, -0.2],
   ],
-  head: [-0.09, 1.43, -0.22],
+  head: [-0.09, 1.43, -0.12],
 }
 
 // my lamp: a black arm clamped to the table, with a round head
@@ -478,7 +481,11 @@ export function lamp(): Part[] {
       new THREE.CylinderGeometry(0.09, 0.09, 0.016, 28).translate(...head),
       BLACK,
     ),
-    colored(disc(head[0], head[1] - 0.0085, head[2], 0.075), '#ffe3b0'),
+    // the part of its head that shines
+    {
+      geometry: disc(head[0], head[1] - 0.0085, head[2], 0.075),
+      surface: { color: '#ffe3b0', glow: true },
+    },
   ]
   for (let i = 1; i < arm.length; i++) {
     parts.push(colored(rod(arm[i - 1], arm[i], 0.008), BLACK))

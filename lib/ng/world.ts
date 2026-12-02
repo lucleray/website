@@ -69,8 +69,15 @@ export async function createWorld(
 
   // the light the real objects are seen in: the drawings do not need any
   const sun = new THREE.DirectionalLight(0xffffff, 1.7)
+  const sky = new THREE.HemisphereLight(0xffffff, 0x8c8c8c, 2)
   sun.position.set(-0.4, 1, 0.8)
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x8c8c8c, 2), sun)
+  scene.add(sky, sun)
+
+  // When the lamp of the desk is on, most of the light comes from it, and
+  // the real objects make shadows.
+  let lampOn = false
+  let lamp: THREE.SpotLight | null = null
+  renderer.shadowMap.enabled = true
 
   // The surfaces of a piece hide what is behind it. They are drawn as if
   // they were a little further away, so that they never hide its own lines.
@@ -104,14 +111,16 @@ export async function createWorld(
 
   const solids: Record<string, THREE.Material> = {}
 
-  function solid(color: string) {
-    if (!solids[color]) {
-      solids[color] = new THREE.MeshLambertMaterial({
+  function solid(color: string, glow: boolean) {
+    const key = color + (glow ? ' glow' : '')
+    if (!solids[key]) {
+      solids[key] = new THREE.MeshLambertMaterial({
         color,
+        emissive: glow ? color : 0x000000,
         side: THREE.DoubleSide,
       })
     }
-    return solids[color]
+    return solids[key]
   }
 
   // The photos are only downloaded once they are shown. Until then, what
@@ -128,7 +137,7 @@ export async function createWorld(
     // Its shapes say how bright they are with their color.
     const material = surface.cutout
       ? new THREE.ShaderMaterial({
-          uniforms: { map: { value: null } },
+          uniforms: { map: { value: null }, light: { value: 1 } },
           vertexShader: `
             attribute vec3 color;
             varying vec2 vUv;
@@ -140,12 +149,13 @@ export async function createWorld(
             }`,
           fragmentShader: `
             uniform sampler2D map;
+            uniform float light;
             varying vec2 vUv;
             varying vec3 vColor;
             void main() {
               vec4 color = texture2D(map, vUv);
               if (min(color.r, min(color.g, color.b)) > 0.7) discard;
-              gl_FragColor = vec4(color.rgb * vColor, 1.0);
+              gl_FragColor = vec4(color.rgb * vColor * light, 1.0);
             }`,
         })
       : new THREE.MeshLambertMaterial({ emissive: 0xffffff })
@@ -168,18 +178,39 @@ export async function createWorld(
         texture.colorSpace = THREE.NoColorSpace
         ;(material as THREE.ShaderMaterial).uniforms.map.value = texture
       } else {
-        // A photo that takes the light is the color of its part. The other
-        // ones shine with their own colors, and so do not need any light.
         texture.colorSpace = THREE.SRGBColorSpace
         const lambert = material as THREE.MeshLambertMaterial
         lambert.map = lambert.emissiveMap = texture
-        lambert.color.set(surface.lit ? 0xffffff : 0x000000)
-        lambert.emissiveIntensity = surface.lit ? 0 : 1
       }
+      showPhoto(src)
       material.visible = true
       material.needsUpdate = true
       dirty = true
     })
+  }
+
+  // A photo that takes the light is the color of its part. The other ones
+  // shine with their own colors, and so do not need any light: they only
+  // take it when the lamp is on, to have its shadows.
+  function showPhoto(src: string) {
+    const { material, surface } = photos[src]
+    if (surface.cutout) {
+      const leaves = material as THREE.ShaderMaterial
+      leaves.uniforms.light.value = lampOn ? 0.62 : 1
+      return
+    }
+    const lit = surface.lit || (lampOn && !surface.glow)
+    const lambert = material as THREE.MeshLambertMaterial
+    lambert.color.set(lit ? 0xffffff : 0x000000)
+    lambert.emissiveIntensity = lit ? (surface.lit ? 0 : 0.12) : 1
+  }
+
+  function showLamp() {
+    const on = lampOn && lamp !== null
+    sky.intensity = on ? 0.5 : 2
+    sun.intensity = on ? 0.2 : 1.7
+    if (lamp) lamp.visible = lamp.castShadow = on
+    Object.keys(photos).forEach(showPhoto)
   }
 
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -229,6 +260,7 @@ export async function createWorld(
     item.object.traverse((child) => {
       const geometry = (child as THREE.Mesh).geometry
       if (geometry) geometry.dispose()
+      if (child === lamp) lamp.dispose()
     })
   }
 
@@ -247,6 +279,7 @@ export async function createWorld(
   function build() {
     items.forEach(discard)
     items = []
+    lamp = null
     moved = false
     returning = 0
 
@@ -316,6 +349,22 @@ export async function createWorld(
         position: object.position.clone(),
         quaternion: quaternion.clone(),
       }
+      // the light of the lamp goes where the lamp goes
+      if (sketch.light) {
+        lamp = new THREE.SpotLight(0xffd9a8, 3.6 * Math.pow(0.67 * scale, 2))
+        lamp.angle = 1.15
+        lamp.penumbra = 0.7
+        lamp.position.copy(sketch.light)
+        lamp.target.position.copy(sketch.light).setY(sketch.light.y - 100)
+        lamp.shadow.mapSize.set(2048, 2048)
+        lamp.shadow.camera.near = 4
+        lamp.shadow.camera.far = scale * 4
+        lamp.shadow.bias = -0.0004
+        lamp.shadow.normalBias = 1.2
+        lamp.shadow.radius = 3
+        object.add(lamp, lamp.target)
+      }
+
       const item = { name, body, object, sketch, home }
       body.userData = item
       items.push(item)
@@ -323,6 +372,7 @@ export async function createWorld(
     })
 
     showLooks()
+    showLamp()
 
     // the first step lets the world know where everything is, for picking
     world.step()
@@ -641,6 +691,12 @@ export async function createWorld(
     setLooks(wanted: Record<string, Style>) {
       looks = wanted
       showLooks()
+      dirty = true
+    },
+    // whether the lamp of the desk lights it
+    setLamp(on: boolean) {
+      lampOn = on
+      showLamp()
       dirty = true
     },
     // the size of the desk, and the objects that are not on it
