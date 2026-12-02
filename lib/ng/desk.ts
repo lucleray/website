@@ -250,19 +250,6 @@ export function buildDesk(scale: number) {
         ])
       }
       line(handle)
-
-      const steam: Point[] = []
-      for (let i = 0; i <= 28; i++) {
-        const t = i / 28
-        const radius = 0.01 + 0.022 * t
-        steam.push([
-          -0.3 + radius * Math.cos(t * 4.5 * Math.PI),
-          0.87 + t * 0.17,
-          0.12 + radius * Math.sin(t * 4.5 * Math.PI),
-        ])
-      }
-      // the steam is still drawn over the real coffee
-      line(steam, false, true)
     },
   )
 
@@ -272,6 +259,23 @@ export function buildDesk(scale: number) {
     model(models.plant())
     paint(COLORS.pot)
     cylinder(0.62, 0.838, -0.22, 0.065, 0.14)
+
+    // The pot stands on a round bottom, smaller than it looks: it rocks a
+    // little when it is put down, then stands still.
+    const pot: number[] = []
+    ;[
+      [0.03, 0.768],
+      [0.055, 0.776],
+      [0.068, 0.8],
+      [0.068, 0.908],
+    ].forEach(([radius, y]) => {
+      for (let i = 0; i < 12; i++) {
+        const angle = (i / 12) * Math.PI * 2
+        const x = 0.62 + radius * Math.cos(angle)
+        pot.push(...at(x, y, -0.22 + radius * Math.sin(angle)).toArray())
+      }
+    })
+    sketch.hulls[sketch.hulls.length - 1] = new Float32Array(pot)
     patch(disc(0.62, 0.91, -0.22, 0.056), COLORS.soil)
     ;[0.8, 0.838, 0.876].forEach((y) => {
       const rib: Point[] = []
@@ -339,6 +343,8 @@ export function buildDesk(scale: number) {
         ).toArray(),
       )
     })
+    // they weigh almost nothing, so that the pot holds them up
+    sketch.densities[sketch.hulls.length] = 0.03
     sketch.hulls.push(new Float32Array(leaves))
   })
 
@@ -350,10 +356,10 @@ export function buildDesk(scale: number) {
       model(models.lamp())
       light([LAMP.head[0], LAMP.head[1] - 0.03, LAMP.head[2]])
       paint(COLORS.lamp)
-      // its foot is heavy enough to hold the arm up
-      weigh(300)
+      // its foot holds the arm up: the arm weighs almost nothing next to it
+      weigh(3)
       box(0.74, 0.788, -0.37, 0.06, 0.04, 0.06)
-      weigh(1)
+      weigh(0.01)
       const points = LAMP.arm.concat([LAMP.head])
       for (let i = 1; i < points.length; i++)
         bar(points[i - 1], points[i], 0.016)

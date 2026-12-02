@@ -35,8 +35,7 @@ export interface Tools {
   ): void
   // a straight bar from a to b
   bar(a: Point, b: Point, thickness: number): void
-  // a line; when `kept`, it stays when the piece is shown as the real object
-  line(points: Point[], closed?: boolean, kept?: boolean): void
+  line(points: Point[], closed?: boolean): void
   // the color of what is built next, when the drawing is colored
   paint(color: string | null): void
   // a patch of color on a surface, only there when the drawing is colored
@@ -138,11 +137,10 @@ export function createPieces(scale: number) {
           .setPosition(from)
         sketch.prism(contour, 0, from.distanceTo(to), matrix)
       },
-      line(points, closed, kept) {
+      line(points, closed) {
         sketch.line(
           points.map((p) => at(p[0], p[1], p[2])),
           closed,
-          kept,
         )
       },
       paint(color) {

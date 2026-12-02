@@ -102,9 +102,6 @@ export class Sketch {
   private drawing: THREE.Object3D[] = []
   private photo?: THREE.Group
   private segments: number[] = []
-  // the lines that stay when the piece is shown as the real object
-  private kept: number[] = []
-  private into = this.segments
   private rings: Ring[] = []
   private lines?: LineSegmentsGeometry
   private seed = ++sketches * 7919
@@ -223,12 +220,9 @@ export class Sketch {
     this.solid(quad, { photo: src })
   }
 
-  // A line that is only drawn: it hides nothing and touches nothing. A line
-  // that is `kept` stays there when the piece is shown as the real object.
-  line(points: THREE.Vector3[], closed = false, kept = false) {
-    this.into = kept ? this.kept : this.segments
+  // a line that is only drawn: it hides nothing and touches nothing
+  line(points: THREE.Vector3[], closed = false) {
     this.stroke(points, closed)
-    this.into = this.segments
   }
 
   build(materials: Materials) {
@@ -261,14 +255,6 @@ export class Sketch {
 
     this.drawing = (this.fills as THREE.Object3D[]).concat(lines)
     this.drawing.forEach((part) => this.object.add(part))
-
-    if (this.kept.length > 0) {
-      const geometry = new LineSegmentsGeometry()
-      geometry.setPositions(this.kept)
-      const kept = new LineSegments2(geometry, materials.line)
-      kept.frustumCulled = false
-      this.object.add(kept)
-    }
 
     if (this.solids.length > 0) {
       this.photo = new THREE.Group()
@@ -448,7 +434,7 @@ export class Sketch {
       for (let step = 1; step <= steps; step++) {
         const point = points[i - 1].clone().lerp(points[i], step / steps)
         const next = shaken(point, at + (length * step) / steps)
-        this.into.push(
+        this.segments.push(
           previous.x,
           previous.y,
           previous.z,

@@ -13,6 +13,8 @@ const FOV = 30
 // nothing weighs anything, but everything slows down a little
 const DRAG = 0.5
 const GRAB = { stiffness: 140, damping: 22, spin: 4 }
+// how fast things stop turning when they have a weight
+const SWING = 1
 // how far pieces can drift to the front or to the back
 const DEPTH = 350
 // How sharp the page is drawn: at most this many pixels of the canvas for
@@ -319,6 +321,8 @@ export async function createWorld(
   const ndc = new THREE.Vector2()
   const anchor = new THREE.Vector3()
   const pull = new THREE.Vector3()
+  const lever = new THREE.Vector3()
+  const toward = new THREE.Vector3()
   const still = { x: 0, y: 0, z: 0 }
 
   // By default nothing weighs anything. With some gravity, from 0 to the
@@ -337,6 +341,8 @@ export async function createWorld(
     // things bounce less and slide less when they have a weight
     items.forEach(({ body }) => {
       body.setLinearDamping(gravity > 0 ? 0.15 : DRAG)
+      // what stands on something stops rocking after a few swings
+      body.setAngularDamping(gravity > 0 ? SWING : DRAG)
       for (let i = 0; i < body.numColliders(); i++) {
         body.collider(i).setRestitution(gravity > 0 ? 0.15 : 0.5)
         body.collider(i).setFriction(gravity > 0 ? 0.7 : 0.2)
@@ -481,6 +487,15 @@ export async function createWorld(
     showLooks()
     showLamp()
     showGravity()
+
+    // the plant was just put down: it rocks a little before it stands still
+    if (gravity > 0) {
+      items.forEach((item) => {
+        if (item.name !== 'plant') return
+        const push = new THREE.Vector3(0.2, 0, 0.5).applyQuaternion(quaternion)
+        item.body.setAngvel({ x: push.x, y: push.y, z: push.z }, true)
+      })
+    }
     warmUp()
 
     // the first step lets the world know where everything is, for picking
@@ -526,16 +541,25 @@ export async function createWorld(
     pull.copy(grab.target).sub(anchor).clampLength(0, 500)
 
     const velocity = body.velocityAtPoint(anchor)
-    const k = body.mass() * dt
-    body.applyImpulseAtPoint(
-      {
-        x: (pull.x * GRAB.stiffness - velocity.x * GRAB.damping) * k,
-        y: (pull.y * GRAB.stiffness - velocity.y * GRAB.damping) * k,
-        z: (pull.z * GRAB.stiffness - velocity.z * GRAB.damping) * k,
-      },
-      anchor,
-      true,
-    )
+    pull.multiplyScalar(GRAB.stiffness)
+    pull.x -= velocity.x * GRAB.damping
+    pull.y -= velocity.y * GRAB.damping
+    pull.z -= velocity.z * GRAB.damping
+
+    // A piece held far from its middle turns more easily than it moves. The
+    // pull is as strong as what it takes to move the point that is held,
+    // or a long piece held by its end would be thrown around.
+    const middle = body.worldCom()
+    lever.set(anchor.x - middle.x, anchor.y - middle.y, anchor.z - middle.z)
+    lever.cross(toward.copy(pull).normalize())
+    const turn = body.effectiveWorldInvInertia()
+    const x = turn.m11 * lever.x + turn.m12 * lever.y + turn.m13 * lever.z
+    const y = turn.m12 * lever.x + turn.m22 * lever.y + turn.m23 * lever.z
+    const z = turn.m13 * lever.x + turn.m23 * lever.y + turn.m33 * lever.z
+    const ease = 1 / body.mass() + lever.x * x + lever.y * y + lever.z * z
+
+    pull.multiplyScalar(dt / ease)
+    body.applyImpulseAtPoint(pull, anchor, true)
   }
 
   // gently brings back the pieces that float away from the page
@@ -670,7 +694,7 @@ export async function createWorld(
 
   function onPointerUp(event: PointerEvent) {
     if (!grab || event.pointerId !== pointer) return
-    grab.item.body.setAngularDamping(DRAG)
+    grab.item.body.setAngularDamping(gravity > 0 ? SWING : DRAG)
     grab = null
     pointer = null
     setCursor('')

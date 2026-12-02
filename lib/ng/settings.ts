@@ -96,8 +96,8 @@ export const defaults: Settings = {
   objects: everyObject('photo'),
   hidden: [],
   desk: 1.5,
-  lamp: false,
-  gravity: 0,
+  lamp: true,
+  gravity: 0.5,
 }
 export const deskSizes = { min: 0.5, max: 1.6 }
 export const weights = { min: 200, max: 800 }
@@ -186,8 +186,8 @@ export function loadSettings(): Settings {
         (name) => Array.isArray(saved.hidden) && saved.hidden.includes(name),
       ),
       desk: between(saved.desk, deskSizes) || defaults.desk,
-      lamp: saved.lamp === true,
-      gravity: between(saved.gravity, gravities) || defaults.gravity,
+      lamp: typeof saved.lamp === 'boolean' ? saved.lamp : defaults.lamp,
+      gravity: between(saved.gravity, gravities) ?? defaults.gravity,
     }
   } catch (err) {
     return defaults
