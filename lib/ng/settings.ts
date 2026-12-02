@@ -1,4 +1,4 @@
-// What can be tried on the page from its settings panel (cmd+,). The choices
+// What can be tried on the page from its settings panel (the c key). The choices
 // are kept in the browser, for the next visit.
 
 export interface Theme {

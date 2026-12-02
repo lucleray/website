@@ -37,8 +37,8 @@ interface Position {
 const KEY = 'ng-settings-position'
 const MARGIN = 16
 
-// The panel to try fonts, themes and how the desk looks, opened with cmd+,
-// or with the button in the corner of the page. It floats over the page and
+// The panel to try fonts, themes and how the desk looks, opened with the c
+// key or with the button in the corner of the page. It floats over the page and
 // can be moved around by its header. On a small screen, it is a drawer.
 export function SettingsPanel({ settings, onChange, onClose }: Props) {
   const theme = themeOf(settings)
@@ -349,33 +349,20 @@ export function SettingsPanel({ settings, onChange, onClose }: Props) {
 }
 
 // the discreet button that opens the settings, with its shortcut
-export function SettingsButton(props: { color: string; onClick(): void }) {
-  const [mac, setMac] = useState(true)
-  useEffect(() => setMac(/Mac|iPhone|iPad/.test(navigator.platform)), [])
-
+export function SettingsButton(props: {
+  color: string
+  font: string
+  onClick(): void
+}) {
   return (
     <button
       className={styles.opener}
       data-control
-      style={{ color: props.color }}
+      style={{ color: props.color, fontFamily: props.font }}
       onClick={props.onClick}
     >
-      <svg
-        width="14"
-        height="14"
-        viewBox="0 0 18 18"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        aria-hidden
-      >
-        <path d="M2 5.5h7M13 5.5h3M2 12.5h3M9 12.5h7" />
-        <circle cx="11" cy="5.5" r="2" />
-        <circle cx="7" cy="12.5" r="2" />
-      </svg>
-      Settings
-      <kbd className={styles.shortcut}>{mac ? '⌘ ,' : 'Ctrl ,'}</kbd>
+      Customize
+      <kbd className={styles.shortcut}>C</kbd>
     </button>
   )
 }

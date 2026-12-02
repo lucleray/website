@@ -52,12 +52,14 @@ interface Point {
 
 // `page` holds the text, and an element marked `data-desk` that makes room
 // for the desk. `size` scales the desk from the size of that room, and the
-// `hidden` objects are left out of it.
+// `hidden` objects are left out of it. `onGrab` is called each time one of
+// its objects is picked up.
 export async function createWorld(
   container: HTMLElement,
   page: HTMLElement,
   size = 1,
   hidden: string[] = [],
+  onGrab = () => {},
 ) {
   const RAPIER = await import('@dimforge/rapier3d-compat')
   await RAPIER.init()
@@ -664,6 +666,7 @@ export async function createWorld(
     body.setAngularDamping(GRAB.spin)
     setCursor('grabbing')
     moved = true
+    onGrab()
   }
 
   // a finger that lands on a piece moves it, instead of scrolling the page

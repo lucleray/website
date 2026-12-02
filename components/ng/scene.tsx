@@ -22,6 +22,8 @@ export function Scene({ children }: { children: React.ReactNode }) {
   const worldRef = useRef<World | null>(null)
   const [settings, setSettings] = useState<Settings>(defaults)
   const [open, setOpen] = useState(false)
+  // whether an object of the desk was picked up yet
+  const [played, setPlayed] = useState(false)
   const settingsRef = useRef(settings)
   settingsRef.current = settings
   const theme = themeOf(settings)
@@ -40,6 +42,7 @@ export function Scene({ children }: { children: React.ReactNode }) {
           pageRef.current!,
           settingsRef.current.desk,
           settingsRef.current.hidden,
+          () => setPlayed(true),
         ),
       )
       .then((world) => {
@@ -54,13 +57,21 @@ export function Scene({ children }: { children: React.ReactNode }) {
         world.setGravity(settings.gravity)
       })
 
-    // cmd+, (ctrl+, elsewhere than on a Mac) opens the settings panel
+    // the c key opens the settings panel, unless it is typed somewhere
     const onKeyDown = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key === ',') {
-        event.preventDefault()
-        setOpen((open) => !open)
-      } else if (event.key === 'Escape') {
+      const typing = (event.target as Element).closest(
+        'input, select, textarea',
+      )
+      if (event.key === 'Escape') {
         setOpen(false)
+      } else if (
+        event.key.toLowerCase() === 'c' &&
+        !typing &&
+        !event.metaKey &&
+        !event.ctrlKey &&
+        !event.altKey
+      ) {
+        setOpen((open) => !open)
       }
     }
     window.addEventListener('keydown', onKeyDown)
@@ -122,14 +133,21 @@ export function Scene({ children }: { children: React.ReactNode }) {
         }}
       />
 
-      {open ? (
+      {open && (
         <SettingsPanel
           settings={settings}
           onChange={change}
           onClose={() => setOpen(false)}
         />
-      ) : (
-        <SettingsButton color={theme.lines} onClick={() => setOpen(true)} />
+      )}
+
+      {/* the way to the settings only shows to those who play with the desk */}
+      {played && !open && (
+        <SettingsButton
+          color={theme.lines}
+          font={fontFamilies[settings.font]}
+          onClick={() => setOpen(true)}
+        />
       )}
     </div>
   )
