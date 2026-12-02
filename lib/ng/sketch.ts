@@ -4,6 +4,18 @@ import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js'
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
+// How a piece is shown: as a line drawing, as a drawing with colors, or as
+// the real object, built from photos.
+export type Style = 'drawn' | 'color' | 'photo'
+
+// what covers a part of the real object: a photo, or one color
+export interface Surface {
+  photo?: string
+  // for a photo taken on a light background: drops that background
+  cutout?: boolean
+  color?: string
+}
+
 // what a piece is made with
 export interface Materials {
   // the color of the background: it hides what is behind the piece
@@ -12,13 +24,7 @@ export interface Materials {
   paint: THREE.Material
   line: LineMaterial
   photo(src: string, cutout: boolean): THREE.Material
-}
-
-interface Picture {
-  src: string
-  corners: THREE.Vector3[]
-  cutout: boolean
-  crop: number
+  solid(color: string): THREE.Material
 }
 
 // the outline of a prism
@@ -62,13 +68,16 @@ export class Sketch {
 
   private plain: THREE.BufferGeometry[] = []
   private painted: THREE.BufferGeometry[] = []
-  private pictures: Picture[] = []
+  private solids: { geometry: THREE.BufferGeometry; surface: Surface }[] = []
   private materials?: Materials
   private fills: THREE.Mesh[] = []
   private paintedFill?: THREE.Mesh
   private drawing: THREE.Object3D[] = []
   private photo?: THREE.Group
   private segments: number[] = []
+  // the lines that stay when the piece is shown as the real object
+  private kept: number[] = []
+  private into = this.segments
   private rings: Ring[] = []
   private lines?: LineSegmentsGeometry
   private seed = ++sketches * 7919
@@ -157,25 +166,41 @@ export class Sketch {
     this.painted.push(patch)
   }
 
-  // A photo stretched between four corners, given clockwise from the top
-  // left of the photo. When photos are shown, it replaces the drawing.
-  // `cutout` removes the light background of the photo, `crop` its margins.
-  picture(
-    src: string,
-    corners: THREE.Vector3[],
-    options: { cutout?: boolean; crop?: number } = {},
-  ) {
-    this.pictures.push({
-      src,
-      corners,
-      cutout: Boolean(options.cutout),
-      crop: options.crop || 0,
-    })
+  // A part of the real object, in the shape of `geometry`. When the piece is
+  // shown as a photo, these parts replace its drawing.
+  solid(geometry: THREE.BufferGeometry, surface: Surface) {
+    this.solids.push({ geometry, surface })
   }
 
-  // a line that is only drawn: it hides nothing and touches nothing
-  line(points: THREE.Vector3[], closed = false) {
+  // A photo stretched between four corners, given clockwise from the top
+  // left of the photo, as a part of the real object. `crop` removes the
+  // margins of the photo.
+  picture(src: string, corners: THREE.Vector3[], crop = 0) {
+    const quad = new THREE.BufferGeometry()
+    quad.setAttribute(
+      'position',
+      new THREE.Float32BufferAttribute(
+        corners.reduce((all, corner) => all.concat(corner.toArray()), []),
+        3,
+      ),
+    )
+    quad.setAttribute(
+      'uv',
+      new THREE.Float32BufferAttribute(
+        [crop, 1 - crop, 1 - crop, 1 - crop, 1 - crop, crop, crop, crop],
+        2,
+      ),
+    )
+    quad.setIndex([0, 3, 2, 0, 2, 1])
+    this.solid(quad, { photo: src })
+  }
+
+  // A line that is only drawn: it hides nothing and touches nothing. A line
+  // that is `kept` stays there when the piece is shown as the real object.
+  line(points: THREE.Vector3[], closed = false, kept = false) {
+    this.into = kept ? this.kept : this.segments
     this.stroke(points, closed)
+    this.into = this.segments
   }
 
   build(materials: Materials) {
@@ -209,27 +234,22 @@ export class Sketch {
     this.drawing = (this.fills as THREE.Object3D[]).concat(lines)
     this.drawing.forEach((part) => this.object.add(part))
 
-    if (this.pictures.length > 0) {
+    if (this.kept.length > 0) {
+      const geometry = new LineSegmentsGeometry()
+      geometry.setPositions(this.kept)
+      const kept = new LineSegments2(geometry, materials.line)
+      kept.frustumCulled = false
+      this.object.add(kept)
+    }
+
+    if (this.solids.length > 0) {
       this.photo = new THREE.Group()
       this.photo.visible = false
-      this.pictures.forEach(({ src, corners, cutout, crop }) => {
-        const quad = new THREE.BufferGeometry()
-        quad.setAttribute(
-          'position',
-          new THREE.Float32BufferAttribute(
-            corners.reduce((all, corner) => all.concat(corner.toArray()), []),
-            3,
-          ),
-        )
-        quad.setAttribute(
-          'uv',
-          new THREE.Float32BufferAttribute(
-            [crop, 1 - crop, 1 - crop, 1 - crop, 1 - crop, crop, crop, crop],
-            2,
-          ),
-        )
-        quad.setIndex([0, 3, 2, 0, 2, 1])
-        this.photo.add(new THREE.Mesh(quad, materials.photo(src, cutout)))
+      this.solids.forEach(({ geometry, surface }) => {
+        const material = surface.photo
+          ? materials.photo(surface.photo, Boolean(surface.cutout))
+          : materials.solid(surface.color)
+        this.photo.add(new THREE.Mesh(geometry, material))
       })
       this.object.add(this.photo)
     }
@@ -237,15 +257,13 @@ export class Sketch {
     return this.object
   }
 
-  // How the piece is shown: with its colors or not, and as its photo, when it
-  // has one, or as a drawing.
-  look(colors: boolean, photos: boolean) {
+  look(style: Style) {
+    // a piece that was not built as a real object stays a colored drawing
+    const photo = style === 'photo' && Boolean(this.photo)
     if (this.paintedFill) {
-      this.paintedFill.material = colors
-        ? this.materials.paint
-        : this.materials.fill
+      this.paintedFill.material =
+        style === 'drawn' ? this.materials.fill : this.materials.paint
     }
-    const photo = photos && Boolean(this.photo)
     if (this.photo) this.photo.visible = photo
     this.drawing.forEach((part) => {
       part.visible = !photo
@@ -374,7 +392,7 @@ export class Sketch {
       for (let step = 1; step <= steps; step++) {
         const point = points[i - 1].clone().lerp(points[i], step / steps)
         const next = shaken(point, at + (length * step) / steps)
-        this.segments.push(
+        this.into.push(
           previous.x,
           previous.y,
           previous.z,

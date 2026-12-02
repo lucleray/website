@@ -1,12 +1,21 @@
 import React, { useEffect, useRef, useState } from 'react'
 
 import {
+  addTheme,
+  changeTheme,
   defaults,
   deskSizes,
   FontName,
   fonts,
+  ObjectName,
+  objects,
+  removeTheme,
+  setEveryObject,
   Settings,
-  ThemeName,
+  Style,
+  styles as looks,
+  Theme,
+  themeOf,
   themes,
 } from '../../lib/ng/settings'
 import styles from './settings-panel.module.css'
@@ -28,7 +37,8 @@ const MARGIN = 16
 // The panel to try fonts, themes and how the desk looks, opened with cmd+,
 // It floats over the page and can be moved around by its header.
 export function SettingsPanel({ settings, onChange, onClose }: Props) {
-  const theme = themes[settings.theme]
+  const theme = themeOf(settings)
+  const custom = settings.custom[settings.theme]
   const panelRef = useRef<HTMLDivElement | null>(null)
   const grabRef = useRef<Position | null>(null)
   const [position, setPosition] = useState<Position | null>(null)
@@ -104,9 +114,9 @@ export function SettingsPanel({ settings, onChange, onClose }: Props) {
           top: position ? position.y : 0,
           visibility: position ? 'visible' : 'hidden',
           '--background': theme.background,
-          '--text': theme.text,
-          '--strong': theme.strong,
-          '--line': `${theme.text}55`,
+          '--text': theme.lines,
+          '--strong': theme.text,
+          '--line': `${theme.text}40`,
         } as React.CSSProperties
       }
     >
@@ -154,17 +164,58 @@ export function SettingsPanel({ settings, onChange, onClose }: Props) {
           <select
             value={settings.theme}
             onChange={(event) =>
-              set({ theme: event.target.value as ThemeName })
+              onChange(
+                event.target.value === 'new'
+                  ? addTheme(settings)
+                  : { ...settings, theme: event.target.value },
+              )
             }
           >
-            {(Object.keys(themes) as ThemeName[]).map((name) => (
+            {Object.keys(themes).map((name) => (
               <option key={name} value={name}>
                 {themes[name].label}
               </option>
             ))}
+            {Object.keys(settings.custom).map((name) => (
+              <option key={name} value={name}>
+                {settings.custom[name].label}
+              </option>
+            ))}
+            <option value="new">+ New theme</option>
           </select>
         </span>
       </label>
+
+      {/* a theme made here can be changed, the other ones cannot */}
+      {custom && (
+        <div className={styles.rows}>
+          {(['background', 'text', 'lines'] as const).map((part) => (
+            <label key={part} className={styles.row}>
+              {part}
+              <span className={styles.color}>
+                <span className={styles.value}>{custom[part]}</span>
+                <input
+                  type="color"
+                  value={custom[part]}
+                  onChange={(event) =>
+                    onChange(
+                      changeTheme(settings, {
+                        [part]: event.target.value,
+                      } as Partial<Theme>),
+                    )
+                  }
+                />
+              </span>
+            </label>
+          ))}
+          <button
+            className={styles.button}
+            onClick={() => onChange(removeTheme(settings))}
+          >
+            delete theme
+          </button>
+        </div>
+      )}
 
       <label className={styles.field}>
         <span className={styles.label}>
@@ -182,23 +233,48 @@ export function SettingsPanel({ settings, onChange, onClose }: Props) {
         />
       </label>
 
-      <label className={styles.check}>
-        <input
-          type="checkbox"
-          checked={settings.colors}
-          onChange={(event) => set({ colors: event.target.checked })}
-        />
-        Colors
-      </label>
-
-      <label className={styles.check}>
-        <input
-          type="checkbox"
-          checked={settings.photos}
-          onChange={(event) => set({ photos: event.target.checked })}
-        />
-        Photos
-      </label>
+      <div className={styles.field}>
+        <span className={styles.label}>Objects</span>
+        <div className={styles.rows}>
+          <label className={styles.row}>
+            All
+            <Look
+              value=""
+              onChange={(style) => onChange(setEveryObject(settings, style))}
+            />
+          </label>
+          {(Object.keys(objects) as ObjectName[]).map((name) => (
+            <label key={name} className={styles.row}>
+              {objects[name]}
+              <Look
+                value={settings.objects[name]}
+                onChange={(style) =>
+                  set({ objects: { ...settings.objects, [name]: style } })
+                }
+              />
+            </label>
+          ))}
+        </div>
+      </div>
     </div>
+  )
+}
+
+// the choice of how an object is shown
+function Look(props: { value: Style | ''; onChange(style: Style): void }) {
+  return (
+    <span className={`${styles.select} ${styles.small}`}>
+      <select
+        value={props.value}
+        onChange={(event) => props.onChange(event.target.value as Style)}
+      >
+        {props.value === '' && <option value="">-</option>}
+        {(Object.keys(looks) as Style[]).map((style) => (
+          <option key={style} value={style}>
+            {looks[style]}
+          </option>
+        ))}
+      </select>
+    </span>
   )
 }

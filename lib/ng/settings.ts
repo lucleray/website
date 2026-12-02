@@ -1,22 +1,28 @@
 // What can be tried on the page from its settings panel (cmd+,). The choices
 // are kept in the browser, for the next visit.
 
-export const themes = {
+export interface Theme {
+  label: string
+  background: string
+  text: string
+  // the color of the drawings
+  lines: string
+}
+
+export const themes: Record<string, Theme> = {
   dark: {
     label: 'Dark',
     background: '#000000',
-    text: '#999999',
-    strong: '#f0f0f0',
+    text: '#f2f2f2',
+    lines: '#9a9a9a',
   },
   light: {
     label: 'Light',
     background: '#ffffff',
-    text: '#6b6b6b',
-    strong: '#111111',
+    text: '#111111',
+    lines: '#6b6b6b',
   },
 }
-
-export type ThemeName = keyof typeof themes
 
 export const fonts = {
   inter: 'Inter',
@@ -29,36 +35,119 @@ export const fonts = {
 
 export type FontName = keyof typeof fonts
 
+// the objects of the desk, and the ways each one can be shown
+export const objects = {
+  carpet: 'Carpet',
+  table: 'Table',
+  screen: 'Screen',
+  laptop: 'Laptop',
+  coffee: 'Coffee',
+  plant: 'Plant',
+  lamp: 'Lamp',
+}
+
+export const styles = { drawn: 'Drawn', color: 'Color', photo: 'Photo' }
+
+export type ObjectName = keyof typeof objects
+export type Style = keyof typeof styles
+
 export interface Settings {
   font: FontName
-  theme: ThemeName
-  // whether the drawing of the desk is colored
-  colors: boolean
-  // whether the objects that have a photo are shown as photos
-  photos: boolean
+  // the name of one of the themes above, or of one of `custom`
+  theme: string
+  // the themes made in the settings panel, by name
+  custom: Record<string, Theme>
+  objects: Record<ObjectName, Style>
   // the size of the desk, next to the size it has by default
   desk: number
+}
+
+const everyObject = (style: Style) => {
+  const all = {} as Record<ObjectName, Style>
+  ;(Object.keys(objects) as ObjectName[]).forEach((name) => {
+    all[name] = style
+  })
+  return all
 }
 
 export const defaults: Settings = {
   font: 'inter',
   theme: 'dark',
-  colors: false,
-  photos: false,
+  custom: {},
+  objects: everyObject('drawn'),
   desk: 1,
 }
 export const deskSizes = { min: 0.5, max: 1.6 }
 
+export function themeOf(settings: Settings) {
+  return (
+    themes[settings.theme] || settings.custom[settings.theme] || themes.dark
+  )
+}
+
+export function setEveryObject(settings: Settings, style: Style): Settings {
+  return { ...settings, objects: everyObject(style) }
+}
+
+// a new theme, which starts as a copy of the current one
+export function addTheme(settings: Settings): Settings {
+  let number = 1
+  while (settings.custom[`custom-${number}`]) number++
+  const theme = { ...themeOf(settings), label: `Custom ${number}` }
+  return {
+    ...settings,
+    theme: `custom-${number}`,
+    custom: { ...settings.custom, [`custom-${number}`]: theme },
+  }
+}
+
+export function changeTheme(
+  settings: Settings,
+  change: Partial<Theme>,
+): Settings {
+  const theme = { ...settings.custom[settings.theme], ...change }
+  return {
+    ...settings,
+    custom: { ...settings.custom, [settings.theme]: theme },
+  }
+}
+
+export function removeTheme(settings: Settings): Settings {
+  const custom = { ...settings.custom }
+  delete custom[settings.theme]
+  return { ...settings, theme: 'dark', custom }
+}
+
 const KEY = 'ng-settings'
+const color = (value: unknown) =>
+  typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value)
 
 export function loadSettings(): Settings {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) || '{}')
+
+    const custom: Record<string, Theme> = {}
+    Object.keys(saved.custom || {}).forEach((name) => {
+      const theme = saved.custom[name]
+      if (color(theme.background) && color(theme.text) && color(theme.lines)) {
+        custom[name] = { ...theme, label: String(theme.label) }
+      }
+    })
+
+    const shown = { ...defaults.objects }
+    ;(Object.keys(objects) as ObjectName[]).forEach((name) => {
+      const style = saved.objects && saved.objects[name]
+      if (style in styles) shown[name] = style
+    })
+
     return {
       font: saved.font in fonts ? saved.font : defaults.font,
-      theme: saved.theme in themes ? saved.theme : defaults.theme,
-      colors: saved.colors === true,
-      photos: saved.photos === true,
+      theme:
+        themes[saved.theme] || custom[saved.theme]
+          ? saved.theme
+          : defaults.theme,
+      custom,
+      objects: shown,
       desk:
         typeof saved.desk === 'number'
           ? Math.min(Math.max(saved.desk, deskSizes.min), deskSizes.max)

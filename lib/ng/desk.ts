@@ -1,34 +1,7 @@
 import * as THREE from 'three'
+import * as models from './models'
+import { APPLE, LAMP, LEAF } from './models'
 import { Point, createPieces } from './pieces'
-
-const APPLE: [number, number][] = [
-  [0, 0.27],
-  [0.12, 0.34],
-  [0.27, 0.33],
-  [0.38, 0.25],
-  [0.3, 0.14],
-  [0.27, 0.02],
-  [0.31, -0.1],
-  [0.4, -0.18],
-  [0.33, -0.36],
-  [0.22, -0.48],
-  [0.1, -0.5],
-  [0, -0.46],
-  [-0.1, -0.5],
-  [-0.22, -0.48],
-  [-0.34, -0.34],
-  [-0.41, -0.14],
-  [-0.41, 0.06],
-  [-0.34, 0.24],
-  [-0.22, 0.33],
-  [-0.1, 0.33],
-]
-const LEAF: [number, number][] = [
-  [0.02, 0.4],
-  [0.05, 0.52],
-  [0.15, 0.6],
-  [0.12, 0.48],
-]
 
 // the colors of the desk, when its drawing is colored
 const COLORS = {
@@ -50,6 +23,7 @@ const COLORS = {
   pot: '#4b4f55',
   soil: '#3a2a1f',
   leaves: ['#3f8f4a', '#2f7a3f'],
+  lamp: '#232325',
 }
 
 // a disc lying flat, for what fills a cup or a pot
@@ -68,7 +42,7 @@ export function buildDesk(scale: number) {
   const { pieces, piece } = createPieces(scale)
 
   // rug
-  piece([0, 0.01, 0.05], ({ box, line, paint, patch, picture }) => {
+  piece('carpet', [0, 0.01, 0.05], ({ box, line, paint, patch, picture }) => {
     paint(COLORS.rug.border)
     box(0, 0.01, 0.05, 2.5, 0.02, 1.9)
 
@@ -144,7 +118,7 @@ export function buildDesk(scale: number) {
         [-1.25, 0.022, 0.89],
         [-1.25, 0.022, -0.79],
       ],
-      { crop: 0.03 },
+      0.03,
     )
     for (let i = 0; i < 12; i++) {
       const z = -0.82 + i * 0.158
@@ -160,7 +134,8 @@ export function buildDesk(scale: number) {
   })
 
   // table
-  piece([0, 0.4, 0], ({ box, line, paint }) => {
+  piece('table', [0, 0.4, 0], ({ box, line, paint, model }) => {
+    model(models.table())
     paint(COLORS.wood)
     box(0, 0.74, 0, 1.6, 0.04, 0.8)
     paint(COLORS.legs)
@@ -179,7 +154,8 @@ export function buildDesk(scale: number) {
   })
 
   // monitor
-  piece([0, 1, -0.2], ({ box, line, paint, patch }) => {
+  piece('screen', [0, 1, -0.2], ({ box, line, paint, patch, model }) => {
+    model(models.screen())
     paint(COLORS.metal)
     box(0, 0.774, -0.2, 0.22, 0.012, 0.15)
     box(0, 0.83, -0.23, 0.05, 0.11, 0.02)
@@ -197,7 +173,8 @@ export function buildDesk(scale: number) {
   })
 
   // laptop on its stand, seen from the back of its lid
-  piece([-0.55, 0.88, -0.2], ({ box, sketch, at, paint }) => {
+  piece('laptop', [-0.55, 0.88, -0.2], ({ box, sketch, at, paint, model }) => {
+    model(models.laptop())
     paint(COLORS.metal)
     const lid = box(-0.55, 0.9, -0.22, 0.32, 0.22, 0.012, -0.3)
     const logo = (points: [number, number][]) =>
@@ -223,39 +200,46 @@ export function buildDesk(scale: number) {
   })
 
   // cup
-  piece([-0.3, 0.8, 0.12], ({ cylinder, line, paint, patch }) => {
-    paint(COLORS.ceramic)
-    cylinder(-0.3, 0.773, 0.12, 0.075, 0.01)
-    cylinder(-0.3, 0.815, 0.12, 0.04, 0.07)
-    patch(disc(-0.3, 0.852, 0.12, 0.033), COLORS.coffee)
+  piece(
+    'coffee',
+    [-0.3, 0.8, 0.12],
+    ({ cylinder, line, paint, patch, model }) => {
+      model(models.coffee())
+      paint(COLORS.ceramic)
+      cylinder(-0.3, 0.773, 0.12, 0.075, 0.01)
+      cylinder(-0.3, 0.815, 0.12, 0.04, 0.07)
+      patch(disc(-0.3, 0.852, 0.12, 0.033), COLORS.coffee)
 
-    const handle: Point[] = []
-    for (let i = 0; i <= 8; i++) {
-      const angle = (-0.4 + (i / 8) * 0.8) * Math.PI
-      handle.push([
-        -0.262 + 0.03 * Math.cos(angle),
-        0.815 + 0.024 * Math.sin(angle),
-        0.12,
-      ])
-    }
-    line(handle)
+      const handle: Point[] = []
+      for (let i = 0; i <= 8; i++) {
+        const angle = (-0.4 + (i / 8) * 0.8) * Math.PI
+        handle.push([
+          -0.262 + 0.03 * Math.cos(angle),
+          0.815 + 0.024 * Math.sin(angle),
+          0.12,
+        ])
+      }
+      line(handle)
 
-    const steam: Point[] = []
-    for (let i = 0; i <= 28; i++) {
-      const t = i / 28
-      const radius = 0.01 + 0.022 * t
-      steam.push([
-        -0.3 + radius * Math.cos(t * 4.5 * Math.PI),
-        0.87 + t * 0.17,
-        0.12 + radius * Math.sin(t * 4.5 * Math.PI),
-      ])
-    }
-    line(steam)
-  })
+      const steam: Point[] = []
+      for (let i = 0; i <= 28; i++) {
+        const t = i / 28
+        const radius = 0.01 + 0.022 * t
+        steam.push([
+          -0.3 + radius * Math.cos(t * 4.5 * Math.PI),
+          0.87 + t * 0.17,
+          0.12 + radius * Math.sin(t * 4.5 * Math.PI),
+        ])
+      }
+      // the steam is still drawn over the real coffee
+      line(steam, false, true)
+    },
+  )
 
   // plant
-  piece([0.62, 0.9, -0.22], (tools) => {
-    const { cylinder, line, sketch, at, paint, patch, picture } = tools
+  piece('plant', [0.62, 0.9, -0.22], (tools) => {
+    const { cylinder, line, sketch, at, paint, patch, model } = tools
+    model(models.plant())
     paint(COLORS.pot)
     cylinder(0.62, 0.838, -0.22, 0.065, 0.14)
     patch(disc(0.62, 0.91, -0.22, 0.056), COLORS.soil)
@@ -307,18 +291,6 @@ export function buildDesk(scale: number) {
       )
     }
 
-    // the real one stands like a cutout, leaning out of the desk
-    picture(
-      '/assets/ng/plant.jpg',
-      [
-        [1.207, 1.453, -0.22],
-        [0.193, 1.453, -0.22],
-        [0.193, 0.709, -0.22],
-        [1.207, 0.709, -0.22],
-      ],
-      { cutout: true },
-    )
-
     // the leaves collide as one rough ball
     const leaves: number[] = []
     ;[
@@ -338,6 +310,16 @@ export function buildDesk(scale: number) {
       )
     })
     sketch.hulls.push(new Float32Array(leaves))
+  })
+
+  // lamp
+  piece('lamp', [0.4, 1.1, -0.35], ({ box, bar, cylinder, paint, model }) => {
+    model(models.lamp())
+    paint(COLORS.lamp)
+    box(0.74, 0.745, -0.385, 0.05, 0.07, 0.05)
+    const points = LAMP.arm.concat([LAMP.head])
+    for (let i = 1; i < points.length; i++) bar(points[i - 1], points[i], 0.016)
+    cylinder(LAMP.head[0], LAMP.head[1], LAMP.head[2], 0.09, 0.016)
   })
 
   return pieces

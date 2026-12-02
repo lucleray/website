@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import type { Part } from './models'
 import { Sketch } from './sketch'
 
 export type Point = [number, number, number]
@@ -6,6 +7,7 @@ type Flat = [number, number]
 
 // one rigid body of a drawing, and where it goes in the drawing
 export interface Piece {
+  name: string
   sketch: Sketch
   origin: THREE.Vector3
 }
@@ -31,17 +33,18 @@ export interface Tools {
     radius: number,
     height: number,
   ): void
-  line(points: Point[], closed?: boolean): void
+  // a straight bar from a to b
+  bar(a: Point, b: Point, thickness: number): void
+  // a line; when `kept`, it stays when the piece is shown as the real object
+  line(points: Point[], closed?: boolean, kept?: boolean): void
   // the color of what is built next, when the drawing is colored
   paint(color: string | null): void
   // a patch of color on a surface, only there when the drawing is colored
   patch(points: Point[], color: string): void
   // a photo between four corners, clockwise from the top left of the photo
-  picture(
-    src: string,
-    corners: Point[],
-    options?: { cutout?: boolean; crop?: number },
-  ): void
+  picture(src: string, corners: Point[], crop?: number): void
+  // the parts of the real object, see models.ts
+  model(parts: Part[]): void
 }
 
 function circle(x: number, y: number, radius: number, count = 24) {
@@ -69,7 +72,7 @@ function arc(
 export function createPieces(scale: number) {
   const pieces: Piece[] = []
 
-  function piece(origin: Point, build: (tools: Tools) => void) {
+  function piece(name: string, origin: Point, build: (tools: Tools) => void) {
     const sketch = new Sketch()
     const at = (x: number, y: number, z: number) =>
       new THREE.Vector3(
@@ -110,10 +113,32 @@ export function createPieces(scale: number) {
           matrix,
         )
       },
-      line(points, closed) {
+      bar(a, b, thickness) {
+        const from = at(a[0], a[1], a[2])
+        const to = at(b[0], b[1], b[2])
+        const half = (thickness * scale) / 2
+        const contour = [
+          [-half, -half],
+          [half, -half],
+          [half, half],
+          [-half, half],
+        ].map(([u, v]) => new THREE.Vector2(u, v))
+        // the bar is built along z, then turned towards b
+        const matrix = new THREE.Matrix4()
+          .makeRotationFromQuaternion(
+            new THREE.Quaternion().setFromUnitVectors(
+              new THREE.Vector3(0, 0, 1),
+              to.clone().sub(from).normalize(),
+            ),
+          )
+          .setPosition(from)
+        sketch.prism(contour, 0, from.distanceTo(to), matrix)
+      },
+      line(points, closed, kept) {
         sketch.line(
           points.map((p) => at(p[0], p[1], p[2])),
           closed,
+          kept,
         )
       },
       paint(color) {
@@ -125,16 +150,24 @@ export function createPieces(scale: number) {
           color,
         )
       },
-      picture(src, corners, options) {
+      picture(src, corners, crop) {
         sketch.picture(
           src,
           corners.map((p) => at(p[0], p[1], p[2])),
-          options,
+          crop,
         )
+      },
+      model(parts) {
+        parts.forEach(({ geometry, surface }) => {
+          geometry.translate(-origin[0], -origin[1], -origin[2])
+          geometry.scale(scale, scale, scale)
+          sketch.solid(geometry, surface)
+        })
       },
     })
 
     pieces.push({
+      name,
       sketch,
       origin: new THREE.Vector3(...origin).multiplyScalar(scale),
     })

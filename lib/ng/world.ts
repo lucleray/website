@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
 import type { RigidBody } from '@dimforge/rapier3d-compat'
 import { buildDesk } from './desk'
-import type { Materials, Sketch } from './sketch'
+import type { Materials, Sketch, Style } from './sketch'
 
 // The world is measured in CSS pixels and laid over the page: its origin is
 // the top left corner of the page, the plane z = 0 lines up with the screen
@@ -19,7 +19,7 @@ const DEPTH = 350
 // go back to their place, in milliseconds
 const REST = 4000
 const RETURN = 1600
-const DESK = { pitch: 0.6, yaw: 0.44, width: 3.5, height: 2.9 }
+const DESK = { pitch: 0.6, yaw: 0.44, width: 3.5, height: 3.1 }
 
 interface Pose {
   position: THREE.Vector3
@@ -27,6 +27,7 @@ interface Pose {
 }
 
 interface Item {
+  name: string
   body: RigidBody
   object: THREE.Object3D
   sketch: Sketch
@@ -62,6 +63,11 @@ export async function createWorld(
   const scene = new THREE.Scene()
   const camera = new THREE.PerspectiveCamera(FOV, 1, 10, 20000)
 
+  // the light the real objects are seen in: the drawings do not need any
+  const sun = new THREE.DirectionalLight(0xffffff, 1.7)
+  sun.position.set(-0.4, 1, 0.8)
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x8c8c8c, 2), sun)
+
   // The surfaces of a piece hide what is behind it. They are drawn as if
   // they were a little further away, so that they never hide its own lines.
   const behind = (material: THREE.Material) => {
@@ -89,6 +95,19 @@ export async function createWorld(
     ),
     line: new LineMaterial({ color: 0x999999, linewidth: 1.5 }),
     photo,
+    solid,
+  }
+
+  const solids: Record<string, THREE.Material> = {}
+
+  function solid(color: string) {
+    if (!solids[color]) {
+      solids[color] = new THREE.MeshLambertMaterial({
+        color,
+        side: THREE.DoubleSide,
+      })
+    }
+    return solids[color]
   }
 
   // The photos are only downloaded once they are shown. Until then, what
@@ -100,27 +119,29 @@ export async function createWorld(
   function photo(src: string, cutout: boolean) {
     if (photos[src]) return photos[src].material
 
-    // the cutout drops the light background the object was photographed on
+    // The cutout drops the light background the object was photographed on.
+    // Its shapes say how bright they are with their color.
     const material = cutout
       ? new THREE.ShaderMaterial({
           uniforms: { map: { value: null } },
           vertexShader: `
+            attribute vec3 color;
             varying vec2 vUv;
+            varying vec3 vColor;
             void main() {
               vUv = uv;
+              vColor = color;
               gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
             }`,
           fragmentShader: `
             uniform sampler2D map;
             varying vec2 vUv;
+            varying vec3 vColor;
             void main() {
               vec4 color = texture2D(map, vUv);
-              float light = min(color.r, min(color.g, color.b));
-              float alpha = 1.0 - smoothstep(0.62, 0.8, light);
-              if (alpha < 0.04) discard;
-              gl_FragColor = vec4(color.rgb, alpha);
+              if (min(color.r, min(color.g, color.b)) > 0.7) discard;
+              gl_FragColor = vec4(color.rgb * vColor, 1.0);
             }`,
-          transparent: true,
         })
       : new THREE.MeshBasicMaterial()
     material.side = THREE.DoubleSide
@@ -152,7 +173,7 @@ export async function createWorld(
   world.lengthUnit = 30
 
   let items: Item[] = []
-  let look = { colors: false, photos: false }
+  let looks: Record<string, Style> = {}
   let width = 0
   let height = 0
   let pageWidth = 0
@@ -193,6 +214,17 @@ export async function createWorld(
     })
   }
 
+  function showLooks() {
+    items.forEach((item) => item.sketch.look(looks[item.name] || 'drawn'))
+
+    // the photos are downloaded the first time a real object is shown
+    const real = items.some((item) => looks[item.name] === 'photo')
+    if (real && !photosWanted) {
+      photosWanted = true
+      Object.keys(photos).forEach(loadPhoto)
+    }
+  }
+
   // lays the desk out in the room the page makes for it
   function build() {
     items.forEach(discard)
@@ -210,11 +242,12 @@ export async function createWorld(
       new THREE.Euler(DESK.pitch, DESK.yaw, 0),
     )
     const pieces = buildDesk(scale).map((piece) => {
+      const { name } = piece
       const object = piece.sketch.build(materials)
       object.position.copy(piece.origin).applyQuaternion(quaternion)
       object.quaternion.copy(quaternion)
       object.updateMatrixWorld()
-      return { object, sketch: piece.sketch }
+      return { name, object, sketch: piece.sketch }
     })
 
     const bounds = new THREE.Box3()
@@ -225,7 +258,7 @@ export async function createWorld(
       0,
     ).sub(bounds.getCenter(new THREE.Vector3()))
 
-    pieces.forEach(({ object, sketch }) => {
+    pieces.forEach(({ name, object, sketch }) => {
       object.position.add(shift)
       const { x, y, z } = object.position
       const body = world.createRigidBody(
@@ -249,13 +282,13 @@ export async function createWorld(
         position: object.position.clone(),
         quaternion: quaternion.clone(),
       }
-      const item = { body, object, sketch, home }
+      const item = { name, body, object, sketch, home }
       body.userData = item
       items.push(item)
       scene.add(object)
     })
 
-    items.forEach((item) => item.sketch.look(look.colors, look.photos))
+    showLooks()
 
     // the first step lets the world know where everything is, for picking
     world.step()
@@ -550,15 +583,10 @@ export async function createWorld(
       fill.color.set(background)
       dirty = true
     },
-    // whether the drawing is colored, and whether the objects that have a
-    // photo are shown as photos
-    setLook(colors: boolean, withPhotos: boolean) {
-      look = { colors, photos: withPhotos }
-      if (withPhotos && !photosWanted) {
-        photosWanted = true
-        Object.keys(photos).forEach(loadPhoto)
-      }
-      items.forEach((item) => item.sketch.look(colors, withPhotos))
+    // how each object of the desk is shown, by its name
+    setLooks(wanted: Record<string, Style>) {
+      looks = wanted
+      showLooks()
       dirty = true
     },
     setDeskSize(value: number) {

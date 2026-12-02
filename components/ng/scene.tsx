@@ -6,7 +6,7 @@ import {
   loadSettings,
   saveSettings,
   Settings,
-  themes,
+  themeOf,
 } from '../../lib/ng/settings'
 import { fontFamilies, fontVariables } from './fonts'
 import { SettingsPanel } from './settings-panel'
@@ -24,7 +24,7 @@ export function Scene({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = useState(false)
   const settingsRef = useRef(settings)
   settingsRef.current = settings
-  const theme = themes[settings.theme]
+  const theme = themeOf(settings)
 
   useEffect(() => {
     let disposed = false
@@ -44,10 +44,11 @@ export function Scene({ children }: { children: React.ReactNode }) {
       .then((world) => {
         if (disposed) return world.dispose()
         worldRef.current = world
-        const { theme, colors, photos, desk } = settingsRef.current
-        world.setColors(themes[theme].text, themes[theme].background)
-        world.setLook(colors, photos)
-        world.setDeskSize(desk)
+        const settings = settingsRef.current
+        const theme = themeOf(settings)
+        world.setColors(theme.lines, theme.background)
+        world.setLooks(settings.objects)
+        world.setDeskSize(settings.desk)
       })
 
     // cmd+, (ctrl+, elsewhere than on a Mac) opens the settings panel
@@ -75,8 +76,8 @@ export function Scene({ children }: { children: React.ReactNode }) {
     document.body.style.background = theme.background
     const world = worldRef.current
     if (!world) return
-    world.setColors(theme.text, theme.background)
-    world.setLook(settings.colors, settings.photos)
+    world.setColors(theme.lines, theme.background)
+    world.setLooks(settings.objects)
     world.setDeskSize(settings.desk)
   }, [settings])
 

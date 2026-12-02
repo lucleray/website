@@ -142,37 +142,64 @@
   background: var(--strong);
 }
 
-.check {
+.rows {
+  display: grid;
+  gap: 7px;
+}
+
+.field + .rows {
+  margin-top: 10px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 24px;
+}
+
+.small {
+  width: 104px;
+}
+
+.small select {
+  padding: 5px 26px 5px 9px;
+}
+
+.color {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-top: 14px;
-  cursor: pointer;
 }
 
-.check input {
+.color input {
   appearance: none;
   -webkit-appearance: none;
-  display: grid;
-  place-content: center;
-  width: 16px;
-  height: 16px;
+  box-sizing: border-box;
+  width: 22px;
+  height: 22px;
   margin: 0;
-  border: 1px solid var(--text);
-  border-radius: 3px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
   cursor: pointer;
 }
 
-.check input:checked {
-  border-color: var(--strong);
-  background: var(--strong);
+.color input::-webkit-color-swatch-wrapper {
+  padding: 0;
 }
 
-.check input:checked::after {
-  content: '';
-  width: 8px;
-  height: 4px;
-  border-bottom: 2px solid var(--background);
-  border-left: 2px solid var(--background);
-  transform: translateY(-1px) rotate(-45deg);
+.color input::-webkit-color-swatch {
+  border: none;
+}
+
+.color input::-moz-color-swatch {
+  border: none;
+}
+
+.rows .button {
+  justify-self: start;
+  margin-left: -8px;
+  text-decoration: underline;
 }
