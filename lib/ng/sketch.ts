@@ -13,6 +13,11 @@ export interface Surface {
   photo?: string
   // for a photo taken on a light background: drops that background
   cutout?: boolean
+  // for the photo of a material: it repeats over the part
+  tiled?: boolean
+  // Whether the photo takes the light, like a plain color does. Without it,
+  // it shows just as it was taken.
+  lit?: boolean
   color?: string
 }
 
@@ -30,7 +35,7 @@ export interface Materials {
   // the colors of the piece itself, when the drawing is colored
   paint: THREE.Material
   line: LineMaterial
-  photo(src: string, cutout: boolean): THREE.Material
+  photo(surface: Surface): THREE.Material
   solid(color: string): THREE.Material
 }
 
@@ -259,7 +264,7 @@ export class Sketch {
       this.photo.visible = false
       this.solids.forEach(({ geometry, surface, sway }) => {
         const material = surface.photo
-          ? materials.photo(surface.photo, Boolean(surface.cutout))
+          ? materials.photo(surface)
           : materials.solid(surface.color)
         const part = new THREE.Mesh(geometry, material)
         if (sway) {

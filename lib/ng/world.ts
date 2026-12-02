@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
 import type { RigidBody } from '@dimforge/rapier3d-compat'
 import { buildDesk } from './desk'
-import type { Materials, Sketch, Style } from './sketch'
+import type { Materials, Sketch, Style, Surface } from './sketch'
 
 // The world is measured in CSS pixels and laid over the page: its origin is
 // the top left corner of the page, the plane z = 0 lines up with the screen
@@ -114,16 +114,17 @@ export async function createWorld(
 
   // The photos are only downloaded once they are shown. Until then, what
   // they are on stays invisible.
-  const photos: Record<string, { material: THREE.Material; cutout: boolean }> =
+  const photos: Record<string, { material: THREE.Material; surface: Surface }> =
     {}
   let photosWanted = false
 
-  function photo(src: string, cutout: boolean) {
+  function photo(surface: Surface) {
+    const src = surface.photo
     if (photos[src]) return photos[src].material
 
     // The cutout drops the light background the object was photographed on.
     // Its shapes say how bright they are with their color.
-    const material = cutout
+    const material = surface.cutout
       ? new THREE.ShaderMaterial({
           uniforms: { map: { value: null } },
           vertexShader: `
@@ -145,25 +146,33 @@ export async function createWorld(
               gl_FragColor = vec4(color.rgb * vColor, 1.0);
             }`,
         })
-      : new THREE.MeshBasicMaterial()
+      : new THREE.MeshLambertMaterial({ emissive: 0xffffff })
     material.side = THREE.DoubleSide
     material.visible = false
-    photos[src] = { material, cutout }
+    photos[src] = { material, surface }
     if (photosWanted) loadPhoto(src)
     return material
   }
 
   function loadPhoto(src: string) {
-    const { material, cutout } = photos[src]
+    const { material, surface } = photos[src]
     new THREE.TextureLoader().load(src, (texture) => {
       texture.anisotropy = renderer.capabilities.getMaxAnisotropy()
-      if (cutout) {
+      if (surface.tiled) {
+        texture.wrapS = texture.wrapT = THREE.MirroredRepeatWrapping
+      }
+      if (surface.cutout) {
         // its colors are shown as they are in the photo
         texture.colorSpace = THREE.NoColorSpace
         ;(material as THREE.ShaderMaterial).uniforms.map.value = texture
       } else {
+        // A photo that takes the light is the color of its part. The other
+        // ones shine with their own colors, and so do not need any light.
         texture.colorSpace = THREE.SRGBColorSpace
-        ;(material as THREE.MeshBasicMaterial).map = texture
+        const lambert = material as THREE.MeshLambertMaterial
+        lambert.map = lambert.emissiveMap = texture
+        lambert.color.set(surface.lit ? 0xffffff : 0x000000)
+        lambert.emissiveIntensity = surface.lit ? 0 : 1
       }
       material.visible = true
       material.needsUpdate = true

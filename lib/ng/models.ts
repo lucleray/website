@@ -17,7 +17,6 @@ type Point = [number, number, number]
 
 const BLACK = '#1b1b1d'
 const FRAME = '#f1f0ec'
-const WOOD = '#b97c3a'
 const OAK = '#c79a5e'
 const SPACE_GREY = '#3a3837'
 const CERAMIC = '#f1ede4'
@@ -121,8 +120,24 @@ function slab(w: number, h: number, depth: number, radius: number) {
 
 // my desk: an oak top on a white frame that goes up and down
 export function table(): Part[] {
-  const parts = [
-    colored(box(0, 0.74, 0, 1.6, 0.04, 0.8), WOOD),
+  // The wood runs along the table. Its photo is 80 cm of it by 40 cm, and
+  // repeats over the top and its sides.
+  const top = box(0, 0.74, 0, 1.6, 0.04, 0.8)
+  const { position, normal, uv } = top.attributes
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i)
+    const y = position.getY(i)
+    const z = position.getZ(i)
+    if (Math.abs(normal.getY(i)) > 0.5) uv.setXY(i, x / 0.8, z / 0.4)
+    else if (Math.abs(normal.getX(i)) > 0.5) uv.setXY(i, z / 0.8, y / 0.4)
+    else uv.setXY(i, x / 0.8, y / 0.4)
+  }
+
+  const parts: Part[] = [
+    {
+      geometry: top,
+      surface: { photo: '/assets/ng/oak.jpg', tiled: true, lit: true },
+    },
     colored(box(0, 0.7, 0, 1.2, 0.04, 0.06), FRAME),
     colored(box(0.5, 0.705, 0.37, 0.16, 0.03, 0.05), BLACK),
   ]
