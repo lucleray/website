@@ -348,29 +348,34 @@ export function SettingsPanel({ settings, onChange, onClose }: Props) {
   )
 }
 
-// the discreet button that opens the settings
+// the discreet button that opens the settings, with its shortcut
 export function SettingsButton(props: { color: string; onClick(): void }) {
+  const [mac, setMac] = useState(true)
+  useEffect(() => setMac(/Mac|iPhone|iPad/.test(navigator.platform)), [])
+
   return (
     <button
       className={styles.opener}
-      aria-label="Settings"
       data-control
       style={{ color: props.color }}
       onClick={props.onClick}
     >
       <svg
-        width="18"
-        height="18"
+        width="14"
+        height="14"
         viewBox="0 0 18 18"
         fill="none"
         stroke="currentColor"
-        strokeWidth="1.3"
+        strokeWidth="1.5"
         strokeLinecap="round"
+        aria-hidden
       >
         <path d="M2 5.5h7M13 5.5h3M2 12.5h3M9 12.5h7" />
         <circle cx="11" cy="5.5" r="2" />
         <circle cx="7" cy="12.5" r="2" />
       </svg>
+      Settings
+      <kbd className={styles.shortcut}>{mac ? '⌘ ,' : 'Ctrl ,'}</kbd>
     </button>
   )
 }

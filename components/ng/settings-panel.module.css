@@ -254,22 +254,53 @@
 .opener {
   all: unset;
   position: fixed;
-  right: 12px;
-  bottom: 12px;
+  right: 16px;
+  bottom: 16px;
   z-index: 2;
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 7px 6px 10px;
+  border: 1px solid;
+  border-radius: 8px;
+  font:
+    11px/1 ui-monospace,
+    'SF Mono',
+    SFMono-Regular,
+    Menlo,
+    Consolas,
+    monospace;
+  letter-spacing: 0.03em;
   opacity: 0.3;
   cursor: pointer;
   transition: opacity 0.2s;
+  user-select: none;
+  -webkit-user-select: none;
   -webkit-tap-highlight-color: transparent;
 }
 
 .opener:hover,
 .opener:focus-visible {
   opacity: 0.9;
+}
+
+.shortcut {
+  padding: 3px 5px;
+  border: 1px solid;
+  border-radius: 4px;
+  font: inherit;
+  font-size: 10px;
+}
+
+/* there is no keyboard to press it on */
+@media (pointer: coarse) {
+  .opener {
+    padding-right: 10px;
+  }
+
+  .shortcut {
+    display: none;
+  }
 }
 
 /* room under the page for the drawer of small screens */
