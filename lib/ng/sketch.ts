@@ -4,6 +4,23 @@ import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js'
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
+// what a piece is made with
+export interface Materials {
+  // the color of the background: it hides what is behind the piece
+  fill: THREE.Material
+  // the colors of the piece itself, when the drawing is colored
+  paint: THREE.Material
+  line: LineMaterial
+  photo(src: string, cutout: boolean): THREE.Material
+}
+
+interface Picture {
+  src: string
+  corners: THREE.Vector3[]
+  cutout: boolean
+  crop: number
+}
+
 // the outline of a prism
 interface Ring {
   points: THREE.Vector2[]
@@ -21,7 +38,11 @@ const SMOOTH = Math.cos((30 * Math.PI) / 180)
 // little too far past the corners. In pixels.
 const HAND = { step: 8, shake: 1, past: 2.5 }
 
+// where the light comes from, for the colors: above, a little to the front
+const LIGHT = new THREE.Vector3(-0.35, 0.8, 0.5).normalize()
+
 const local = new THREE.Vector3()
+const normal = new THREE.Vector3()
 const eye = new THREE.Vector3()
 const start = new THREE.Vector3()
 const end = new THREE.Vector3()
@@ -35,7 +56,18 @@ export class Sketch {
   hulls: Float32Array[] = []
   object = new THREE.Group()
 
-  private fills: THREE.BufferGeometry[] = []
+  // the color of what is added next, when the drawing is colored: without
+  // one, it keeps the color of the background
+  paint: string | null = null
+
+  private plain: THREE.BufferGeometry[] = []
+  private painted: THREE.BufferGeometry[] = []
+  private pictures: Picture[] = []
+  private materials?: Materials
+  private fills: THREE.Mesh[] = []
+  private paintedFill?: THREE.Mesh
+  private drawing: THREE.Object3D[] = []
+  private photo?: THREE.Group
   private segments: number[] = []
   private rings: Ring[] = []
   private lines?: LineSegmentsGeometry
@@ -58,7 +90,12 @@ export class Sketch {
     })
     fill.translate(0, 0, z0)
     fill.applyMatrix4(matrix)
-    this.fills.push(fill)
+    if (this.paint) {
+      tint(fill, this.paint, true)
+      this.painted.push(fill)
+    } else {
+      this.plain.push(fill)
+    }
 
     const corner = (i: number, z: number) =>
       new THREE.Vector3(points[i].x, points[i].y, z).applyMatrix4(matrix)
@@ -94,14 +131,68 @@ export class Sketch {
     }
   }
 
+  // A patch of color laid on a surface, given by its corners. It only shows
+  // when the drawing is colored.
+  patch(points: THREE.Vector3[], color: string) {
+    const positions: number[] = []
+    for (let i = 1; i < points.length - 1; i++) {
+      positions.push(
+        ...points[0].toArray(),
+        ...points[i].toArray(),
+        ...points[i + 1].toArray(),
+      )
+    }
+    const count = positions.length / 3
+    const patch = new THREE.BufferGeometry()
+    patch.setAttribute(
+      'position',
+      new THREE.Float32BufferAttribute(positions, 3),
+    )
+    patch.setAttribute(
+      'uv',
+      new THREE.BufferAttribute(new Float32Array(count * 2), 2),
+    )
+    patch.computeVertexNormals()
+    tint(patch, color, false)
+    this.painted.push(patch)
+  }
+
+  // A photo stretched between four corners, given clockwise from the top
+  // left of the photo. When photos are shown, it replaces the drawing.
+  // `cutout` removes the light background of the photo, `crop` its margins.
+  picture(
+    src: string,
+    corners: THREE.Vector3[],
+    options: { cutout?: boolean; crop?: number } = {},
+  ) {
+    this.pictures.push({
+      src,
+      corners,
+      cutout: Boolean(options.cutout),
+      crop: options.crop || 0,
+    })
+  }
+
   // a line that is only drawn: it hides nothing and touches nothing
   line(points: THREE.Vector3[], closed = false) {
     this.stroke(points, closed)
   }
 
-  build(fill: THREE.Material, line: LineMaterial) {
-    this.object.add(new THREE.Mesh(mergeGeometries(this.fills), fill))
-    this.fills.forEach((geometry) => geometry.dispose())
+  build(materials: Materials) {
+    this.materials = materials
+    if (this.plain.length > 0) {
+      this.fills.push(
+        new THREE.Mesh(mergeGeometries(this.plain), materials.fill),
+      )
+    }
+    if (this.painted.length > 0) {
+      this.paintedFill = new THREE.Mesh(
+        mergeGeometries(this.painted),
+        materials.fill,
+      )
+      this.fills.push(this.paintedFill)
+    }
+    this.plain.concat(this.painted).forEach((geometry) => geometry.dispose())
 
     // room at the end for the lines that depend on the point of view
     const spare = this.rings.reduce((sum, ring) => sum + ring.smooth.length, 0)
@@ -112,11 +203,58 @@ export class Sketch {
     this.lines.setPositions(positions)
     this.lines.instanceCount = this.segments.length / 6
 
-    const lines = new LineSegments2(this.lines, line)
+    const lines = new LineSegments2(this.lines, materials.line)
     lines.frustumCulled = false
-    this.object.add(lines)
+
+    this.drawing = (this.fills as THREE.Object3D[]).concat(lines)
+    this.drawing.forEach((part) => this.object.add(part))
+
+    if (this.pictures.length > 0) {
+      this.photo = new THREE.Group()
+      this.photo.visible = false
+      this.pictures.forEach(({ src, corners, cutout, crop }) => {
+        const quad = new THREE.BufferGeometry()
+        quad.setAttribute(
+          'position',
+          new THREE.Float32BufferAttribute(
+            corners.reduce((all, corner) => all.concat(corner.toArray()), []),
+            3,
+          ),
+        )
+        quad.setAttribute(
+          'uv',
+          new THREE.Float32BufferAttribute(
+            [crop, 1 - crop, 1 - crop, 1 - crop, 1 - crop, crop, crop, crop],
+            2,
+          ),
+        )
+        quad.setIndex([0, 3, 2, 0, 2, 1])
+        this.photo.add(new THREE.Mesh(quad, materials.photo(src, cutout)))
+      })
+      this.object.add(this.photo)
+    }
 
     return this.object
+  }
+
+  // How the piece is shown: with its colors or not, and as its photo, when it
+  // has one, or as a drawing.
+  look(colors: boolean, photos: boolean) {
+    if (this.paintedFill) {
+      this.paintedFill.material = colors
+        ? this.materials.paint
+        : this.materials.fill
+    }
+    const photo = photos && Boolean(this.photo)
+    if (this.photo) this.photo.visible = photo
+    this.drawing.forEach((part) => {
+      part.visible = !photo
+    })
+  }
+
+  // makes a box as large as needed to hold the piece
+  bounds(box: THREE.Box3) {
+    this.fills.forEach((fill) => box.expandByObject(fill))
   }
 
   // Curved sides have no edge to draw: their outline is where the surface
@@ -257,4 +395,21 @@ export class Sketch {
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296
   }
+}
+
+// Gives a color to a surface, a little darker where it turns away from the
+// light.
+function tint(geometry: THREE.BufferGeometry, color: string, shaded: boolean) {
+  const { r, g, b } = new THREE.Color(color)
+  const normals = geometry.attributes.normal
+  const colors = new Float32Array(normals.count * 3)
+  for (let i = 0; i < normals.count; i++) {
+    const facing = Math.max(
+      0,
+      normal.fromBufferAttribute(normals, i).dot(LIGHT),
+    )
+    const light = shaded ? 0.72 + 0.28 * facing : 1
+    colors.set([r * light, g * light, b * light], i * 3)
+  }
+  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3))
 }

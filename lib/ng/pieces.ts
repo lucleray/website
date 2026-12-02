@@ -32,6 +32,16 @@ export interface Tools {
     height: number,
   ): void
   line(points: Point[], closed?: boolean): void
+  // the color of what is built next, when the drawing is colored
+  paint(color: string | null): void
+  // a patch of color on a surface, only there when the drawing is colored
+  patch(points: Point[], color: string): void
+  // a photo between four corners, clockwise from the top left of the photo
+  picture(
+    src: string,
+    corners: Point[],
+    options?: { cutout?: boolean; crop?: number },
+  ): void
 }
 
 function circle(x: number, y: number, radius: number, count = 24) {
@@ -104,6 +114,22 @@ export function createPieces(scale: number) {
         sketch.line(
           points.map((p) => at(p[0], p[1], p[2])),
           closed,
+        )
+      },
+      paint(color) {
+        sketch.paint = color
+      },
+      patch(points, color) {
+        sketch.patch(
+          points.map((p) => at(p[0], p[1], p[2])),
+          color,
+        )
+      },
+      picture(src, corners, options) {
+        sketch.picture(
+          src,
+          corners.map((p) => at(p[0], p[1], p[2])),
+          options,
         )
       },
     })

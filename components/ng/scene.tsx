@@ -9,7 +9,7 @@ import {
   themes,
 } from '../../lib/ng/settings'
 import { fontFamilies, fontVariables } from './fonts'
-import { SettingsBar } from './settings-bar'
+import { SettingsPanel } from './settings-panel'
 
 type World = Awaited<
   ReturnType<typeof import('../../lib/ng/world').createWorld>
@@ -29,8 +29,9 @@ export function Scene({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let disposed = false
     setSettings(loadSettings())
-    if (new URLSearchParams(window.location.search).has('settings'))
+    if (new URLSearchParams(window.location.search).has('settings')) {
       setOpen(true)
+    }
 
     import('../../lib/ng/world')
       .then(({ createWorld }) =>
@@ -43,12 +44,13 @@ export function Scene({ children }: { children: React.ReactNode }) {
       .then((world) => {
         if (disposed) return world.dispose()
         worldRef.current = world
-        const { theme, desk } = settingsRef.current
-        world.setColors(themes[theme].ink, themes[theme].background)
+        const { theme, colors, photos, desk } = settingsRef.current
+        world.setColors(themes[theme].text, themes[theme].background)
+        world.setLook(colors, photos)
         world.setDeskSize(desk)
       })
 
-    // cmd+, (ctrl+, elsewhere than on a Mac) opens the settings bar
+    // cmd+, (ctrl+, elsewhere than on a Mac) opens the settings panel
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key === ',') {
         event.preventDefault()
@@ -71,13 +73,12 @@ export function Scene({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     document.body.style.background = theme.background
-    if (worldRef.current)
-      worldRef.current.setColors(theme.ink, theme.background)
-  }, [settings.theme])
-
-  useEffect(() => {
-    if (worldRef.current) worldRef.current.setDeskSize(settings.desk)
-  }, [settings.desk])
+    const world = worldRef.current
+    if (!world) return
+    world.setColors(theme.text, theme.background)
+    world.setLook(settings.colors, settings.photos)
+    world.setDeskSize(settings.desk)
+  }, [settings])
 
   function change(next: Settings) {
     setSettings(next)
@@ -92,13 +93,7 @@ export function Scene({ children }: { children: React.ReactNode }) {
 
       <main
         ref={pageRef}
-        style={
-          {
-            color: theme.text,
-            fontFamily: fontFamilies[settings.font],
-            '--ng-ink': theme.ink,
-          } as React.CSSProperties
-        }
+        style={{ color: theme.text, fontFamily: fontFamilies[settings.font] }}
       >
         {children}
       </main>
@@ -115,7 +110,7 @@ export function Scene({ children }: { children: React.ReactNode }) {
       />
 
       {open && (
-        <SettingsBar
+        <SettingsPanel
           settings={settings}
           onChange={change}
           onClose={() => setOpen(false)}

@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
 import type { RigidBody } from '@dimforge/rapier3d-compat'
 import { buildDesk } from './desk'
-import type { Sketch } from './sketch'
+import type { Materials, Sketch } from './sketch'
 
 // The world is measured in CSS pixels and laid over the page: its origin is
 // the top left corner of the page, the plane z = 0 lines up with the screen
@@ -62,26 +62,97 @@ export async function createWorld(
   const scene = new THREE.Scene()
   const camera = new THREE.PerspectiveCamera(FOV, 1, 10, 20000)
 
-  // The fill hides what is behind a piece. It is drawn as if it was a little
-  // further away, so that it never hides the lines of its own piece.
+  // The surfaces of a piece hide what is behind it. They are drawn as if
+  // they were a little further away, so that they never hide its own lines.
+  const behind = (material: THREE.Material) => {
+    material.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader.replace(
+        '#include <project_vertex>',
+        `#include <project_vertex>
+        mvPosition.xyz += normalize(mvPosition.xyz) * 2.5;
+        gl_Position = projectionMatrix * mvPosition;`,
+      )
+    }
+    return material
+  }
   const fill = new THREE.MeshBasicMaterial({
     color: 0x000000,
     side: THREE.DoubleSide,
   })
-  fill.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader.replace(
-      '#include <project_vertex>',
-      `#include <project_vertex>
-      mvPosition.xyz += normalize(mvPosition.xyz) * 2.5;
-      gl_Position = projectionMatrix * mvPosition;`,
-    )
+  const materials: Materials = {
+    fill: behind(fill),
+    paint: behind(
+      new THREE.MeshBasicMaterial({
+        vertexColors: true,
+        side: THREE.DoubleSide,
+      }),
+    ),
+    line: new LineMaterial({ color: 0x999999, linewidth: 1.5 }),
+    photo,
   }
-  const line = new LineMaterial({ color: 0x999999, linewidth: 1.5 })
+
+  // The photos are only downloaded once they are shown. Until then, what
+  // they are on stays invisible.
+  const photos: Record<string, { material: THREE.Material; cutout: boolean }> =
+    {}
+  let photosWanted = false
+
+  function photo(src: string, cutout: boolean) {
+    if (photos[src]) return photos[src].material
+
+    // the cutout drops the light background the object was photographed on
+    const material = cutout
+      ? new THREE.ShaderMaterial({
+          uniforms: { map: { value: null } },
+          vertexShader: `
+            varying vec2 vUv;
+            void main() {
+              vUv = uv;
+              gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            }`,
+          fragmentShader: `
+            uniform sampler2D map;
+            varying vec2 vUv;
+            void main() {
+              vec4 color = texture2D(map, vUv);
+              float light = min(color.r, min(color.g, color.b));
+              float alpha = 1.0 - smoothstep(0.62, 0.8, light);
+              if (alpha < 0.04) discard;
+              gl_FragColor = vec4(color.rgb, alpha);
+            }`,
+          transparent: true,
+        })
+      : new THREE.MeshBasicMaterial()
+    material.side = THREE.DoubleSide
+    material.visible = false
+    photos[src] = { material, cutout }
+    if (photosWanted) loadPhoto(src)
+    return material
+  }
+
+  function loadPhoto(src: string) {
+    const { material, cutout } = photos[src]
+    new THREE.TextureLoader().load(src, (texture) => {
+      texture.anisotropy = renderer.capabilities.getMaxAnisotropy()
+      if (cutout) {
+        // its colors are shown as they are in the photo
+        texture.colorSpace = THREE.NoColorSpace
+        ;(material as THREE.ShaderMaterial).uniforms.map.value = texture
+      } else {
+        texture.colorSpace = THREE.SRGBColorSpace
+        ;(material as THREE.MeshBasicMaterial).map = texture
+      }
+      material.visible = true
+      material.needsUpdate = true
+      dirty = true
+    })
+  }
 
   const world = new RAPIER.World({ x: 0, y: 0, z: 0 })
   world.lengthUnit = 30
 
   let items: Item[] = []
+  let look = { colors: false, photos: false }
   let width = 0
   let height = 0
   let pageWidth = 0
@@ -139,7 +210,7 @@ export async function createWorld(
       new THREE.Euler(DESK.pitch, DESK.yaw, 0),
     )
     const pieces = buildDesk(scale).map((piece) => {
-      const object = piece.sketch.build(fill, line)
+      const object = piece.sketch.build(materials)
       object.position.copy(piece.origin).applyQuaternion(quaternion)
       object.quaternion.copy(quaternion)
       object.updateMatrixWorld()
@@ -147,7 +218,7 @@ export async function createWorld(
     })
 
     const bounds = new THREE.Box3()
-    pieces.forEach(({ object }) => bounds.expandByObject(object.children[0]))
+    pieces.forEach(({ sketch }) => sketch.bounds(bounds))
     const shift = new THREE.Vector3(
       box.left + window.scrollX + box.width / 2,
       -box.top - window.scrollY - box.height / 2,
@@ -183,6 +254,8 @@ export async function createWorld(
       items.push(item)
       scene.add(object)
     })
+
+    items.forEach((item) => item.sketch.look(look.colors, look.photos))
 
     // the first step lets the world know where everything is, for picking
     world.step()
@@ -473,8 +546,19 @@ export async function createWorld(
   return {
     // the color of the lines, and the one of the background they are on
     setColors(ink: string, background: string) {
-      line.color.set(ink)
+      materials.line.color.set(ink)
       fill.color.set(background)
+      dirty = true
+    },
+    // whether the drawing is colored, and whether the objects that have a
+    // photo are shown as photos
+    setLook(colors: boolean, withPhotos: boolean) {
+      look = { colors, photos: withPhotos }
+      if (withPhotos && !photosWanted) {
+        photosWanted = true
+        Object.keys(photos).forEach(loadPhoto)
+      }
+      items.forEach((item) => item.sketch.look(colors, withPhotos))
       dirty = true
     },
     setDeskSize(value: number) {

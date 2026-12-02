@@ -1,0 +1,204 @@
+import React, { useEffect, useRef, useState } from 'react'
+
+import {
+  defaults,
+  deskSizes,
+  FontName,
+  fonts,
+  Settings,
+  ThemeName,
+  themes,
+} from '../../lib/ng/settings'
+import styles from './settings-panel.module.css'
+
+interface Props {
+  settings: Settings
+  onChange(settings: Settings): void
+  onClose(): void
+}
+
+interface Position {
+  x: number
+  y: number
+}
+
+const KEY = 'ng-settings-position'
+const MARGIN = 16
+
+// The panel to try fonts, themes and how the desk looks, opened with cmd+,
+// It floats over the page and can be moved around by its header.
+export function SettingsPanel({ settings, onChange, onClose }: Props) {
+  const theme = themes[settings.theme]
+  const panelRef = useRef<HTMLDivElement | null>(null)
+  const grabRef = useRef<Position | null>(null)
+  const [position, setPosition] = useState<Position | null>(null)
+  const set = (change: Partial<Settings>) =>
+    onChange({ ...settings, ...change })
+
+  // keeps the panel on the screen
+  function place(wanted: Position) {
+    const panel = panelRef.current
+    const position = {
+      x: Math.max(0, Math.min(wanted.x, window.innerWidth - panel.offsetWidth)),
+      y: Math.max(
+        0,
+        Math.min(wanted.y, window.innerHeight - panel.offsetHeight),
+      ),
+    }
+    setPosition(position)
+    return position
+  }
+
+  // it starts where it was left, or in the top right corner
+  useEffect(() => {
+    let wanted = {
+      x: window.innerWidth - panelRef.current.offsetWidth - MARGIN,
+      y: MARGIN,
+    }
+    try {
+      wanted = JSON.parse(localStorage.getItem(KEY)) || wanted
+    } catch (err) {}
+    place(wanted)
+
+    const onResize = () =>
+      setPosition((position) => position && place(position))
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+
+  function onPointerDown(event: React.PointerEvent) {
+    if ((event.target as Element).closest('button')) return
+    event.currentTarget.setPointerCapture(event.pointerId)
+    grabRef.current = {
+      x: event.clientX - position.x,
+      y: event.clientY - position.y,
+    }
+  }
+
+  function onPointerMove(event: React.PointerEvent) {
+    if (!grabRef.current) return
+    place({
+      x: event.clientX - grabRef.current.x,
+      y: event.clientY - grabRef.current.y,
+    })
+  }
+
+  function onPointerUp() {
+    if (!grabRef.current) return
+    grabRef.current = null
+    try {
+      localStorage.setItem(KEY, JSON.stringify(position))
+    } catch (err) {}
+  }
+
+  return (
+    <div
+      ref={panelRef}
+      role="dialog"
+      aria-label="Settings"
+      data-control
+      className={styles.panel}
+      style={
+        {
+          left: position ? position.x : 0,
+          top: position ? position.y : 0,
+          visibility: position ? 'visible' : 'hidden',
+          '--background': theme.background,
+          '--text': theme.text,
+          '--strong': theme.strong,
+          '--line': `${theme.text}55`,
+        } as React.CSSProperties
+      }
+    >
+      <div
+        className={styles.header}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+      >
+        Settings
+        <span>
+          <button className={styles.button} onClick={() => onChange(defaults)}>
+            reset
+          </button>
+          <button
+            className={styles.button}
+            aria-label="Close"
+            onClick={onClose}
+          >
+            ✕
+          </button>
+        </span>
+      </div>
+
+      <label className={styles.field}>
+        <span className={styles.label}>Font</span>
+        <span className={styles.select}>
+          <select
+            value={settings.font}
+            onChange={(event) => set({ font: event.target.value as FontName })}
+          >
+            {(Object.keys(fonts) as FontName[]).map((name) => (
+              <option key={name} value={name}>
+                {fonts[name]}
+              </option>
+            ))}
+          </select>
+        </span>
+      </label>
+
+      <label className={styles.field}>
+        <span className={styles.label}>Theme</span>
+        <span className={styles.select}>
+          <select
+            value={settings.theme}
+            onChange={(event) =>
+              set({ theme: event.target.value as ThemeName })
+            }
+          >
+            {(Object.keys(themes) as ThemeName[]).map((name) => (
+              <option key={name} value={name}>
+                {themes[name].label}
+              </option>
+            ))}
+          </select>
+        </span>
+      </label>
+
+      <label className={styles.field}>
+        <span className={styles.label}>
+          Desk size
+          <span className={styles.value}>{settings.desk.toFixed(2)}</span>
+        </span>
+        <input
+          className={styles.range}
+          type="range"
+          min={deskSizes.min}
+          max={deskSizes.max}
+          step={0.05}
+          value={settings.desk}
+          onChange={(event) => set({ desk: Number(event.target.value) })}
+        />
+      </label>
+
+      <label className={styles.check}>
+        <input
+          type="checkbox"
+          checked={settings.colors}
+          onChange={(event) => set({ colors: event.target.checked })}
+        />
+        Colors
+      </label>
+
+      <label className={styles.check}>
+        <input
+          type="checkbox"
+          checked={settings.photos}
+          onChange={(event) => set({ photos: event.target.checked })}
+        />
+        Photos
+      </label>
+    </div>
+  )
+}

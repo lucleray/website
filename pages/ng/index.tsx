@@ -41,7 +41,7 @@ const desk: React.CSSProperties = {
 function Out({ href, children }: { href: string; children: React.ReactNode }) {
   return (
     <a
-      style={{ color: 'var(--ng-ink)' }}
+      style={{ color: 'inherit' }}
       target="_blank"
       rel="noreferrer"
       href={href}
