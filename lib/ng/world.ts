@@ -3,9 +3,9 @@ import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
 import type { RigidBody } from '@dimforge/rapier3d-compat'
 import { grey } from './colors'
 import { drawings } from './drawings'
-import { write } from './hand'
+import { MARGIN, write } from './hand'
 import { Sketch } from './sketch'
-import { strokeToSketch } from './stroke'
+import { ribbon, strokeToSketch } from './stroke'
 
 // The world is measured in CSS pixels and laid over the page: its origin is
 // the top left corner of the page, the plane z = 0 lines up with the screen
@@ -202,27 +202,28 @@ export async function createWorld(
     })
   }
 
-  // Writes a word by hand, in letters `size` tall standing on the line that
-  // starts at (x, y) on the page. Each letter is a floating piece.
-  function addWriting(text: string, size: number, x: number, y: number) {
-    const depth = size * 0.2
+  // Writes a word by hand, with a thick pen, on the line at the bottom of a
+  // rectangle of the page. Each letter is a floating piece.
+  function addWriting(text: string, rect: Rect) {
+    const { letters, width } = write(text)
+    const size = rect.width / (width + MARGIN * 2)
 
-    write(text).letters.forEach(({ letter, x: start }, i) => {
+    letters.forEach(({ letter, x }, i) => {
       const sketch = new Sketch()
       letter.strokes.forEach((stroke) => {
         const points = stroke.points.map(
           ([u, v]) => new THREE.Vector2(u * size, v * size),
         )
         const path = stroke.curve
-          ? new THREE.SplineCurve(points).getPoints(24)
+          ? new THREE.SplineCurve(points).getPoints(20)
           : points
-        sketch.band(path, -depth / 2, depth / 2)
+        ribbon(sketch, path, size * 0.085, size * 0.36)
       })
 
       // no two letters stand quite the same way
       const position = new THREE.Vector3(
-        x + start * size,
-        -y + size * 0.03 * Math.sin(i * 1.7),
+        rect.left + (MARGIN + x) * size,
+        -rect.top - rect.height + size * (0.14 + 0.03 * Math.sin(i * 1.7)),
         0,
       )
       const quaternion = new THREE.Quaternion().setFromEuler(
@@ -236,8 +237,8 @@ export async function createWorld(
           sketch,
           float: {
             seed: items.length * 1.7,
-            drift: size * 0.08,
-            turn: 0.45,
+            drift: size * 0.06,
+            turn: 0.4,
             radius: size * 0.35,
           },
         },
@@ -298,19 +299,15 @@ export async function createWorld(
     const left = window.scrollX
     const top = window.scrollY
 
-    // a blank of the page, as tall as the letters written on its line
     const blanks = page.querySelectorAll<HTMLElement>('[data-write]')
     for (let i = 0; i < blanks.length; i++) {
       const box = blanks[i].getBoundingClientRect()
-      const size = blanks[i].clientHeight
-      addWriting(
-        blanks[i].dataset.write,
-        size,
-        box.left + left + size * 0.2,
-        box.top + top + size * 0.92,
-      )
-      // the world wrote it: the page does not have to
-      blanks[i].style.color = 'transparent'
+      addWriting(blanks[i].dataset.write, {
+        left: box.left + left,
+        top: box.top + top,
+        width: box.width,
+        height: blanks[i].clientHeight,
+      })
     }
 
     const slots = page.querySelectorAll<HTMLElement>('[data-object]')

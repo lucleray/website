@@ -56,6 +56,31 @@ export function arc(
   return points
 }
 
+export function rect(x0: number, y0: number, x1: number, y1: number): Flat[] {
+  return [
+    [x0, y0],
+    [x1, y0],
+    [x1, y1],
+    [x0, y1],
+  ]
+}
+
+// a rectangle with round corners
+export function rounded(
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  radius: number,
+) {
+  const quarter = Math.PI / 2
+  return arc(x1 - radius, y0 + radius, radius, -quarter, 0, 3).concat(
+    arc(x1 - radius, y1 - radius, radius, 0, quarter, 3),
+    arc(x0 + radius, y1 - radius, radius, quarter, quarter * 2, 3),
+    arc(x0 + radius, y0 + radius, radius, quarter * 2, quarter * 3, 3),
+  )
+}
+
 // a straight bar from a to b
 export function limb(a: Flat, b: Flat, width: number): Flat[] {
   const length = Math.hypot(b[0] - a[0], b[1] - a[1])

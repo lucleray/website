@@ -9,8 +9,10 @@ interface Letter {
   strokes: { points: Flat[]; curve?: boolean }[]
 }
 
-const SPACE = 0.45
-const GAP = 0.15
+const SPACE = 0.55
+const GAP = 0.3
+// the room left on each side of a word, on its line
+export const MARGIN = 0.3
 
 export const hand: Record<string, Letter> = {
   A: {

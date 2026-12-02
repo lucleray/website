@@ -80,6 +80,69 @@ function box(points: THREE.Vector2[], depth: number) {
   return new Float32Array(hull)
 }
 
+// Adds the stroke of a thick pen to a piece: the outline around the path,
+// `half` away from it on each side, with some depth.
+export function ribbon(
+  sketch: Sketch,
+  points: THREE.Vector2[],
+  half: number,
+  depth: number,
+) {
+  const left: THREE.Vector2[] = []
+  const right: THREE.Vector2[] = []
+
+  points.forEach((point, i) => {
+    const before =
+      i > 0
+        ? point
+            .clone()
+            .sub(points[i - 1])
+            .normalize()
+        : null
+    const after =
+      i < points.length - 1
+        ? points[i + 1].clone().sub(point).normalize()
+        : null
+    const direction = after || before
+    const tangent = direction.clone()
+    if (before && after) tangent.add(before)
+    if (tangent.lengthSq() < 1e-6) tangent.copy(direction)
+    tangent.normalize()
+
+    // wider in the corners, so that the stroke keeps its width around them
+    const width = half / Math.max(tangent.dot(direction), 0.5)
+    const normal = new THREE.Vector2(-tangent.y, tangent.x).multiplyScalar(
+      width,
+    )
+    left.push(point.clone().add(normal))
+    right.push(point.clone().sub(normal))
+
+    if (after) {
+      const next = points[i + 1]
+      const side = new THREE.Vector2(-after.y, after.x).multiplyScalar(half)
+      sketch.hulls.push(
+        box(
+          [
+            point.clone().add(side),
+            point.clone().sub(side),
+            next.clone().sub(side),
+            next.clone().add(side),
+          ],
+          depth,
+        ),
+      )
+    }
+  })
+
+  sketch.prism(
+    left.concat(right.reverse()),
+    -depth / 2,
+    depth / 2,
+    undefined,
+    false,
+  )
+}
+
 // Turns a stroke drawn on a plane into a 3D piece: a closed stroke becomes a
 // solid of that shape, an open one becomes a line with some depth.
 export function strokeToSketch(stroke: THREE.Vector2[]) {

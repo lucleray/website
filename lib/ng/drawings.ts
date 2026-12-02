@@ -1,6 +1,15 @@
 import * as THREE from 'three'
 import { buildDesk } from './desk'
-import { Flat, Piece, arc, circle, createPieces, lift, limb } from './pieces'
+import {
+  Flat,
+  Piece,
+  arc,
+  circle,
+  createPieces,
+  lift,
+  rect,
+  rounded,
+} from './pieces'
 
 export interface Drawing {
   // the room the drawing takes on the page, in its own unit
@@ -15,47 +24,106 @@ export interface Drawing {
   build(scale: number): Piece[]
 }
 
-// me, waving
-function me(scale: number) {
+// the Eiffel tower, cut out of something thick
+function eiffel(scale: number) {
   const { pieces, piece } = createPieces(scale)
 
-  piece([0, 0.95, 0], ({ slab, line }) => {
-    ;[-1, 1].forEach((side) => {
-      slab(limb([side * 0.1, 0.8], [side * 0.11, 0.05], 0.13), 0, 0.12)
-      slab(limb([side * 0.05, 0.035], [side * 0.24, 0.035], 0.07), 0, 0.14)
-    })
+  piece([0, 1.5, 0], ({ slab, line }) => {
+    const side: Flat[] = [
+      [0.62, 0],
+      [0.52, 0.4],
+      [0.41, 0.75],
+      [0.47, 0.75],
+      [0.47, 0.85],
+      [0.37, 0.85],
+      [0.27, 1.3],
+      [0.24, 1.45],
+      [0.29, 1.45],
+      [0.29, 1.53],
+      [0.2, 1.53],
+      [0.11, 2.2],
+      [0.06, 2.62],
+      [0.1, 2.62],
+      [0.1, 2.7],
+      [0.04, 2.7],
+      [0.015, 3],
+    ]
+    const mirrored = side.map(([x, y]): Flat => [-x, y]).reverse()
+    const feet: Flat[] = [
+      [-0.42, 0],
+      [-0.4, 0.2],
+      [-0.33, 0.4],
+      [-0.2, 0.55],
+      [0, 0.61],
+    ]
+    const arch = feet.concat(
+      feet
+        .slice(0, -1)
+        .map(([x, y]): Flat => [-x, y])
+        .reverse(),
+    )
+    slab(side.concat(mirrored, arch), 0, 0.3)
+
+    // the iron lattice, as a zigzag between the two sides
+    const lattice = (
+      from: number,
+      to: number,
+      steps: number,
+      half: (y: number) => number,
+    ) => {
+      const points: Flat[] = []
+      for (let i = 0; i <= steps; i++) {
+        const y = from + ((to - from) * i) / steps
+        points.push([(i % 2 ? 1 : -1) * half(y), y])
+      }
+      line(lift(points, 0.153))
+    }
+    lattice(0.9, 1.42, 6, (y) => 0.32 - (y - 0.9) * 0.19)
+    lattice(1.58, 2.58, 10, (y) => 0.17 - (y - 1.58) * 0.115)
+  })
+
+  return pieces
+}
+
+// the Arc de Triomphe
+function triumph(scale: number) {
+  const { pieces, piece } = createPieces(scale)
+
+  piece([0, 0.86, 0], ({ slab, line }) => {
+    const opening: Flat[] = [[0.36, 0] as Flat].concat(
+      arc(0, 0.72, 0.36, 0, Math.PI, 12),
+      [[-0.36, 0]],
+    )
     slab(
       [
-        [-0.2, 0.76],
-        [0.2, 0.76],
-        [0.25, 1.3],
-        [-0.25, 1.3],
-      ],
+        [-0.8, 0],
+        [-0.8, 1.36],
+        [0.8, 1.36],
+        [0.8, 0],
+      ].concat(opening) as Flat[],
       0,
-      0.2,
+      0.74,
     )
-    slab(limb([0, 1.28], [0, 1.4], 0.1), 0, 0.1)
-    slab(circle(0, 1.55, 0.18), 0, 0.2)
+    slab(rect(-0.86, 1.36, 0.86, 1.45), 0, 0.84)
+    slab(rect(-0.78, 1.45, 0.78, 1.72), 0, 0.7)
 
-    // one arm down, the other one up
-    slab(limb([-0.27, 1.25], [-0.39, 0.82], 0.1), 0, 0.12)
-    slab(circle(-0.4, 0.77, 0.06, 12), 0, 0.12)
-    slab(limb([0.26, 1.24], [0.47, 1.38], 0.1), 0, 0.12)
-    slab(limb([0.46, 1.36], [0.56, 1.72], 0.09), 0, 0.12)
-    slab(circle(0.57, 1.79, 0.06, 12), 0, 0.12)
-
-    const face = 0.104
-    line(lift(circle(-0.065, 1.57, 0.016, 8), face), true)
-    line(lift(circle(0.065, 1.57, 0.016, 8), face), true)
-    line(lift(arc(0, 1.55, 0.09, Math.PI * 1.15, Math.PI * 1.85), face))
-
-    const hair: Flat[] = []
-    for (let i = 0; i <= 14; i++) {
-      const angle = Math.PI * (0.05 + (0.9 * i) / 14)
-      const radius = i % 2 ? 0.25 : 0.185
-      hair.push([Math.cos(angle) * radius, 1.55 + Math.sin(angle) * radius])
-    }
-    line(lift(hair, face))
+    // the carvings of its front
+    const front = 0.373
+    ;[-1, 1].forEach((side) => {
+      line(
+        lift(rect(side * 0.58 - 0.13, 0.3, side * 0.58 + 0.13, 0.75), front),
+        true,
+      )
+    })
+    line(
+      lift(
+        [
+          [-0.8, 1.2],
+          [0.8, 1.2],
+        ],
+        front,
+      ),
+    )
   })
 
   return pieces
@@ -165,10 +233,129 @@ function plane(scale: number) {
   return pieces
 }
 
+// a bank card
+function card(scale: number) {
+  const { pieces, piece } = createPieces(scale)
+
+  piece([0, 0, 0], ({ slab, line }) => {
+    slab(rounded(-0.5, -0.315, 0.5, 0.315, 0.06), 0, 0.03)
+
+    const front = 0.018
+    line(lift(rect(-0.38, 0, -0.2, 0.13), front), true)
+    ;[-0.38, -0.14, 0.1].forEach((x) => {
+      line(
+        lift(
+          [
+            [x, -0.12],
+            [x + 0.18, -0.12],
+          ],
+          front,
+        ),
+      )
+    })
+    line(
+      lift(
+        [
+          [-0.38, -0.22],
+          [-0.05, -0.22],
+        ],
+        front,
+      ),
+    )
+  })
+
+  return pieces
+}
+
+// the arrow of a mouse
+function cursor(scale: number) {
+  const { pieces, piece } = createPieces(scale)
+
+  piece([0.3, 0.5, 0], ({ slab }) => {
+    slab(
+      [
+        [0, 1],
+        [0, 0.12],
+        [0.21, 0.31],
+        [0.36, 0],
+        [0.5, 0.07],
+        [0.35, 0.38],
+        [0.64, 0.38],
+      ],
+      0,
+      0.16,
+    )
+  })
+
+  return pieces
+}
+
+// a floppy disk
+function floppy(scale: number) {
+  const { pieces, piece } = createPieces(scale)
+
+  piece([0, 0, 0], ({ slab, line }) => {
+    slab(
+      [
+        [-0.5, -0.5],
+        [0.5, -0.5],
+        [0.5, 0.38],
+        [0.38, 0.5],
+        [-0.5, 0.5],
+      ],
+      0,
+      0.07,
+    )
+
+    const front = 0.038
+    line(
+      lift(
+        [
+          [-0.28, 0.5],
+          [-0.28, 0.2],
+          [0.26, 0.2],
+          [0.26, 0.5],
+        ],
+        front,
+      ),
+    )
+    line(lift(rect(0.06, 0.25, 0.17, 0.45), front), true)
+    line(lift(rect(-0.36, -0.5, 0.36, -0.02), front), true)
+    ;[-0.14, -0.26, -0.38].forEach((y) => {
+      line(
+        lift(
+          [
+            [-0.26, y],
+            [0.26, y],
+          ],
+          front,
+        ),
+      )
+    })
+  })
+
+  return pieces
+}
+
 // The drawings that can be placed in the page, by name.
 export const drawings: Record<string, Drawing> = {
-  me: { width: 1.3, height: 2.1, pitch: 0, yaw: 0, turn: 0.35, build: me },
-  desk: { width: 3.5, height: 2.9, pitch: 0.6, yaw: 0.44, build: buildDesk },
+  eiffel: {
+    width: 1.5,
+    height: 3.1,
+    pitch: 0.05,
+    yaw: 0.45,
+    turn: 0.25,
+    build: eiffel,
+  },
+  // drawn in more room than it needs, to stay smaller than the tower
+  arc: {
+    width: 2,
+    height: 3.1,
+    pitch: 0.3,
+    yaw: -0.5,
+    turn: 0.2,
+    build: triumph,
+  },
   vercel: {
     width: 1.3,
     height: 1.3,
@@ -176,6 +363,15 @@ export const drawings: Record<string, Drawing> = {
     yaw: 0,
     turn: 0.45,
     build: vercel,
+  },
+  desk: { width: 3.5, height: 2.9, pitch: 0.6, yaw: 0.44, build: buildDesk },
+  plane: {
+    width: 1.4,
+    height: 1,
+    pitch: 0.55,
+    yaw: 0.5,
+    turn: 0.45,
+    build: plane,
   },
   computer: {
     width: 1.05,
@@ -185,12 +381,28 @@ export const drawings: Record<string, Drawing> = {
     turn: 0.25,
     build: computer,
   },
-  plane: {
-    width: 1.4,
-    height: 1,
-    pitch: 0.55,
-    yaw: 0.5,
-    turn: 0.45,
-    build: plane,
+  card: {
+    width: 1.25,
+    height: 0.9,
+    pitch: 0.5,
+    yaw: 0.4,
+    turn: 0.5,
+    build: card,
+  },
+  cursor: {
+    width: 1,
+    height: 1.3,
+    pitch: 0.2,
+    yaw: -0.4,
+    turn: 0.5,
+    build: cursor,
+  },
+  floppy: {
+    width: 1.3,
+    height: 1.3,
+    pitch: 0.35,
+    yaw: 0.45,
+    turn: 0.5,
+    build: floppy,
   },
 }
