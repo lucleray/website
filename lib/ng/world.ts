@@ -270,8 +270,13 @@ export async function createWorld(
 
     const bounds = new THREE.Box3()
     pieces.forEach(({ sketch }) => sketch.bounds(bounds))
+
+    // A desk wider than its room goes over the room that is left on its
+    // right, up to the edge of the page, rather than over the text.
+    const wide = bounds.max.x - bounds.min.x > box.width
+    const right = wide ? Math.max(box.right, page.offsetWidth - 16) : box.right
     const shift = new THREE.Vector3(
-      box.left + window.scrollX + box.width / 2,
+      (box.left + right) / 2 + window.scrollX,
       -box.top - window.scrollY - box.height / 2,
       0,
     ).sub(bounds.getCenter(new THREE.Vector3()))

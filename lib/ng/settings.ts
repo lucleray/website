@@ -86,12 +86,12 @@ const everyObject = (style: Style) => {
 export const defaults: Settings = {
   font: 'fraunces',
   weight: 300,
-  size: 1,
+  size: 1.2,
   theme: 'dark-red',
   custom: {},
   objects: everyObject('photo'),
   hidden: [],
-  desk: 1.25,
+  desk: 1.5,
 }
 export const deskSizes = { min: 0.5, max: 1.6 }
 export const weights = { min: 200, max: 800 }

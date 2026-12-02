@@ -10,7 +10,7 @@ const layout: React.CSSProperties = {
   flexWrap: 'wrap',
   alignItems: 'center',
   alignContent: 'center',
-  gap: 'clamp(32px, 6vw, 96px)',
+  gap: 'clamp(32px, 7vw, 120px)',
   boxSizing: 'border-box',
   minHeight: '100dvh',
   maxWidth: 1400,
