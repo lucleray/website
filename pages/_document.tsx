@@ -34,7 +34,12 @@ export default function Document() {
           crossOrigin="anonymous"
         />
         {/* my coffee cup */}
-        <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+        <link
+          rel="icon"
+          href="/favicon-64.png"
+          type="image/png"
+          sizes="64x64"
+        />
         <link
           rel="icon"
           href="/favicon-32.png"
@@ -49,9 +54,26 @@ export default function Document() {
         />
         <meta
           name="description"
-          content="Software engineer with a passion for machine learning"
+          content="French software engineer working at Vercel."
           key="description"
         />
+
+        {/* how a link to the site looks when it is shared */}
+        <meta property="og:title" content="Luc Leray" />
+        <meta
+          property="og:description"
+          content="French software engineer working at Vercel."
+        />
+        <meta property="og:image" content="https://lucleray.com/og.jpg" />
+        <meta property="og:image:width" content="1200" />
+        <meta property="og:image:height" content="630" />
+        <meta
+          property="og:image:alt"
+          content="Hi, I'm Luc Leray, next to a 3D model of my desk"
+        />
+        <meta property="og:type" content="website" />
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta name="twitter:creator" content="@lucleray" />
       </Head>
       <body>
         <script
