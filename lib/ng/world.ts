@@ -15,6 +15,12 @@ const DRAG = 0.5
 const GRAB = { stiffness: 140, damping: 22, spin: 4 }
 // how far pieces can drift to the front or to the back
 const DEPTH = 350
+// How sharp the page is drawn: at most this many pixels of the canvas for
+// one of the page, and this many in all. A device that is too slow keeps a
+// smaller and smaller share of it.
+const SHARPNESS = { most: 2, pixels: 6e6, kept: [1, 0.75, 0.6, 0.5] }
+// a frame that takes longer than this, in milliseconds, is too slow
+const TOO_SLOW = 26
 // how strong the wind is when nothing makes more of it, from 0 to 1
 const BREEZE = 0.4
 // how long the pieces stay where they were left, and how long they take to
@@ -55,8 +61,11 @@ export async function createWorld(
   await RAPIER.init()
   await document.fonts.ready
 
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
+  // a phone has small enough pixels to do without smoothing the edges
+  const phone =
+    window.matchMedia('(pointer: coarse)').matches &&
+    window.devicePixelRatio >= 2
+  const renderer = new THREE.WebGLRenderer({ antialias: !phone, alpha: true })
   renderer.setClearColor(0x000000, 0)
   const canvas = renderer.domElement
   // the page stays usable through the world: it only catches the pointers
@@ -185,6 +194,7 @@ export async function createWorld(
       showPhoto(src)
       material.visible = true
       material.needsUpdate = true
+      warmUp()
       dirty = true
     })
   }
@@ -209,7 +219,17 @@ export async function createWorld(
     const on = lampOn && lamp !== null
     sky.intensity = on ? 0.5 : 2
     sun.intensity = on ? 0.2 : 1.7
-    if (lamp) lamp.visible = lamp.castShadow = on
+    if (lamp) {
+      // smaller shadows, then none, on a device that is too slow
+      const size = quality === 0 ? 1024 : 512
+      if (lamp.shadow.mapSize.x !== size) {
+        lamp.shadow.mapSize.set(size, size)
+        if (lamp.shadow.map) lamp.shadow.map.dispose()
+        lamp.shadow.map = null
+      }
+      lamp.visible = on
+      lamp.castShadow = on && quality < 3
+    }
     Object.keys(photos).forEach(showPhoto)
   }
 
@@ -228,6 +248,45 @@ export async function createWorld(
   let frame = 0
   let last = performance.now()
 
+  // The page is drawn as sharp as the screen, within a limit. If the device
+  // turns out to be too slow, it is drawn less sharp, then without what
+  // costs the most: `quality` goes from 0, the best, to 3.
+  let quality = 0
+  // whether the last frame was drawn, the lines of the drawings have to be
+  // found again, and where the desk is on the page
+  let drew = false
+  let stale = true
+  let ticks = 0
+  let rebuild = 0
+  const desk = { top: 0, bottom: 0 }
+  // how long the frames take, counted once the page has settled
+  const pace = { time: 0, frames: 0, from: 0 }
+
+  function sharpness() {
+    const best = Math.min(
+      window.devicePixelRatio || 1,
+      SHARPNESS.most,
+      Math.sqrt(SHARPNESS.pixels / (width * height)),
+    )
+    return Math.max(best * SHARPNESS.kept[quality], Math.min(best, 0.75))
+  }
+
+  // gives the page some time before judging how fast it is drawn
+  function warmUp() {
+    pace.time = pace.frames = 0
+    pace.from = performance.now() + 1500
+  }
+
+  function degrade() {
+    if (quality === SHARPNESS.kept.length - 1) return
+    quality++
+    renderer.setPixelRatio(sharpness())
+    renderer.setSize(width, height)
+    showLamp()
+    warmUp()
+    dirty = true
+  }
+
   // whether something was moved, when it was last let go, and when
   // everything started to go back to its place
   let moved = false
@@ -238,7 +297,15 @@ export async function createWorld(
   // The wind: how strong it blows and which way, how strong and which way
   // it is going to, and where the pointer was last. There is always a
   // breeze, and the pointer makes more wind as it moves.
-  const wind = { gust: 0, push: 0, wanted: BREEZE, pushed: 0, x: 0, y: 0 }
+  const wind = {
+    gust: 0,
+    push: 0,
+    wanted: BREEZE,
+    pushed: 0,
+    x: 0,
+    y: 0,
+    blew: false,
+  }
   let pointer: number | null = null
   let grab: {
     item: Item
@@ -290,6 +357,7 @@ export async function createWorld(
 
   function showLooks() {
     items.forEach((item) => item.sketch.look(looks[item.name] || 'drawn'))
+    stale = true
 
     // the photos are downloaded the first time a real object is shown
     const real = items.some((item) => looks[item.name] === 'photo')
@@ -382,7 +450,6 @@ export async function createWorld(
         lamp.penumbra = 0.7
         lamp.position.copy(sketch.light)
         lamp.target.position.copy(sketch.light).setY(sketch.light.y - 100)
-        lamp.shadow.mapSize.set(2048, 2048)
         lamp.shadow.camera.near = 4
         lamp.shadow.camera.far = scale * 4
         lamp.shadow.bias = -0.0004
@@ -408,9 +475,13 @@ export async function createWorld(
     )
     world.createCollider(RAPIER.ColliderDesc.cuboid(8000, 50, 8000), floor)
 
+    desk.top = box.top + window.scrollY - 300
+    desk.bottom = box.bottom + window.scrollY + 300
+
     showLooks()
     showLamp()
     showGravity()
+    warmUp()
 
     // the first step lets the world know where everything is, for picking
     world.step()
@@ -608,9 +679,21 @@ export async function createWorld(
 
   function tick(now: number) {
     frame = requestAnimationFrame(tick)
-    const dt = Math.min((now - last) / 1000, 1 / 30)
+    const elapsed = now - last
+    const dt = Math.min(elapsed / 1000, 1 / 30)
     last = now
     if (dt <= 0) return
+
+    // a device that cannot keep up gets a page that is easier to draw
+    if (drew && elapsed < 250 && now > pace.from && !document.hidden) {
+      pace.time += elapsed
+      pace.frames++
+      if (pace.frames === 40) {
+        if (pace.time / pace.frames > TOO_SLOW) degrade()
+        pace.time = pace.frames = 0
+      }
+    }
+    drew = false
 
     let moving = false
 
@@ -656,17 +739,31 @@ export async function createWorld(
         moving = true
       }
     }
+    if (moving) stale = true
 
-    // the wind follows the pointer softly, then dies down to a breeze
+    // The wind follows the pointer softly, then dies down to a breeze. The
+    // breeze is left out when the desk is not on the screen, or when the
+    // device is too slow to draw it all the time.
+    let swaying = false
     if (!calm) {
-      wind.wanted = Math.max(wind.wanted * Math.exp(-dt * 0.7), BREEZE)
+      const seen = scroll + height > desk.top && scroll < desk.bottom
+      const breeze = seen && quality < 2 ? BREEZE : 0
+      wind.wanted = Math.max(wind.wanted * Math.exp(-dt * 0.7), breeze)
       wind.pushed *= Math.exp(-dt * 1.2)
       const ease = 1 - Math.exp(-dt * 2)
       wind.gust += (wind.wanted - wind.gust) * ease
       wind.push += (wind.pushed - wind.push) * ease
-      items.forEach((item) => {
-        if (item.sketch.sway(now / 1000, wind.gust, wind.push)) moving = true
-      })
+
+      // when the wind stops, what it bent goes back to its place, once
+      const blowing = wind.gust > 0.004
+      if (blowing || wind.blew) {
+        items.forEach((item) => {
+          const gust = blowing ? wind.gust : 0
+          const push = blowing ? wind.push : 0
+          if (item.sketch.sway(now / 1000, gust, push)) swaying = true
+        })
+      }
+      wind.blew = blowing
     }
 
     if (hover) {
@@ -674,13 +771,21 @@ export async function createWorld(
       hover = null
     }
 
-    if (!moving && !dirty) return
+    if (!moving && !dirty && !swaying) return
+    // the breeze alone is slow enough to be drawn every other time
+    if (!moving && !dirty && ticks++ % 2 === 1) return
     dirty = false
+    drew = true
 
-    items.forEach((item) => {
-      item.object.updateMatrixWorld()
-      item.sketch.outline(camera.position)
-    })
+    // the lines of the drawings are only found again when something moved
+    if (stale) {
+      stale = false
+      items.forEach((item) => {
+        if (!item.sketch.drawn) return
+        item.object.updateMatrixWorld()
+        item.sketch.outline(camera.position)
+      })
+    }
     renderer.render(scene, camera)
   }
 
@@ -690,20 +795,30 @@ export async function createWorld(
       height = container.clientHeight
       if (width === 0 || height === 0) return
 
+      renderer.setPixelRatio(sharpness())
       renderer.setSize(width, height)
       camera.aspect = width / height
       camera.updateProjectionMatrix()
       scroll = -1
     }
 
-    // the desk is laid out again when the page changes: always when its
-    // width does, and as long as nothing was moved otherwise
+    // The desk is laid out again when the page changes: always when its
+    // width does, and as long as nothing was moved otherwise. It waits for
+    // the page to stop changing, as it is some work.
     const changed =
       page.offsetWidth !== pageWidth ||
       (!moved && page.offsetHeight !== pageHeight)
     pageWidth = page.offsetWidth
     pageHeight = page.offsetHeight
-    if (changed) build()
+    if (changed && items.length === 0) {
+      build()
+    } else if (changed) {
+      window.clearTimeout(rebuild)
+      rebuild = window.setTimeout(() => {
+        build()
+        dirty = true
+      }, 150)
+    }
     dirty = true
   }
 
@@ -755,6 +870,7 @@ export async function createWorld(
     },
     dispose() {
       cancelAnimationFrame(frame)
+      window.clearTimeout(rebuild)
       observer.disconnect()
       window.removeEventListener('pointerdown', onPointerDown)
       window.removeEventListener('pointermove', onPointerMove)

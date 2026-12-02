@@ -293,6 +293,11 @@ export class Sketch {
     return this.object
   }
 
+  // whether the piece is shown as a drawing, and so needs its lines
+  get drawn() {
+    return !this.photo || !this.photo.visible
+  }
+
   look(style: Style) {
     // a piece that was not built as a real object stays a colored drawing
     const photo = style === 'photo' && Boolean(this.photo)
