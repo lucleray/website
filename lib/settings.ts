@@ -79,6 +79,8 @@ export interface Settings {
   // things weigh, from 0 (nothing) to 1 (like on Earth) and more
   lamp: boolean
   gravity: number
+  // how fast things move, from slow motion to twice their usual speed
+  speed: number
 }
 
 const everyObject = (style: Style) => {
@@ -100,11 +102,13 @@ export const defaults: Settings = {
   desk: 1.5,
   lamp: true,
   gravity: 0,
+  speed: 1,
 }
 export const deskSizes = { min: 0.5, max: 1.6 }
 export const weights = { min: 200, max: 800 }
 export const sizes = { min: 0.7, max: 2 }
 export const gravities = { min: 0, max: 1.5 }
+export const speeds = { min: 0.05, max: 2 }
 
 const between = (value: unknown, range: { min: number; max: number }) =>
   typeof value === 'number'
@@ -190,6 +194,7 @@ export function loadSettings(): Settings {
       desk: between(saved.desk, deskSizes) || defaults.desk,
       lamp: typeof saved.lamp === 'boolean' ? saved.lamp : defaults.lamp,
       gravity: between(saved.gravity, gravities) ?? defaults.gravity,
+      speed: between(saved.speed, speeds) || defaults.speed,
     }
   } catch (err) {
     return defaults

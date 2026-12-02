@@ -53,6 +53,7 @@ export function Scene({ children }: { children: React.ReactNode }) {
         world.setDesk(settings.desk, settings.hidden)
         world.setLamp(settings.lamp)
         world.setGravity(settings.gravity)
+        world.setSpeed(settings.speed)
       })
 
     // the c key opens the settings panel, unless it is typed somewhere
@@ -93,6 +94,7 @@ export function Scene({ children }: { children: React.ReactNode }) {
     world.setDesk(settings.desk, settings.hidden)
     world.setLamp(settings.lamp)
     world.setGravity(settings.gravity)
+    world.setSpeed(settings.speed)
   }, [settings])
 
   function change(next: Settings) {

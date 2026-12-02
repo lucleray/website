@@ -250,6 +250,10 @@ export async function createWorld(
   let dirty = true
   let frame = 0
   let last = performance.now()
+  // how fast things move, 1 being their usual speed, and the time they keep,
+  // which goes by as fast as they move
+  let speed = 1
+  let clock = last
 
   // The page is drawn as sharp as the screen, within a limit. If the device
   // turns out to be too slow, it is drawn less sharp, then without what
@@ -637,7 +641,7 @@ export async function createWorld(
     // a piece can be caught on its way back
     if (returning) {
       settle((item) => item.object)
-      letGo = performance.now()
+      letGo = clock
     }
 
     const body = hit.item.body
@@ -700,15 +704,16 @@ export async function createWorld(
     grab = null
     pointer = null
     setCursor('')
-    letGo = performance.now()
+    letGo = clock
   }
 
   function tick(now: number) {
     frame = requestAnimationFrame(tick)
     const elapsed = now - last
-    const dt = Math.min(elapsed / 1000, 1 / 30)
+    const dt = Math.min(elapsed / 1000, 1 / 30) * speed
     last = now
     if (dt <= 0) return
+    clock += elapsed * speed
 
     // a device that cannot keep up gets a page that is easier to draw
     if (drew && elapsed < 250 && now > pace.from && !document.hidden) {
@@ -725,18 +730,18 @@ export async function createWorld(
 
     if (grab) rayAt(grab.at).intersectPlane(grab.plane, grab.target)
 
-    if (moved && !grab && !returning && now - letGo > REST) {
+    if (moved && !grab && !returning && clock - letGo > REST) {
       items.forEach((item) => {
         item.from = {
           position: item.object.position.clone(),
           quaternion: item.object.quaternion.clone(),
         }
       })
-      returning = now
+      returning = clock
     }
 
     if (returning) {
-      stepReturn(now)
+      stepReturn(clock)
       moving = true
     } else {
       const awake = items.filter((item) => !item.body.isSleeping())
@@ -776,7 +781,7 @@ export async function createWorld(
         items.forEach((item) => {
           const gust = blowing ? wind.gust : 0
           const push = blowing ? wind.push : 0
-          if (item.sketch.sway(now / 1000, gust, push)) swaying = true
+          if (item.sketch.sway(clock / 1000, gust, push)) swaying = true
         })
       }
       wind.blew = blowing
@@ -884,6 +889,10 @@ export async function createWorld(
       gravity = value
       showGravity()
       dirty = true
+    },
+    // how fast things move: 1 for their usual speed, less for slow motion
+    setSpeed(value: number) {
+      speed = value
     },
     // whether the lamp of the desk lights it
     setLamp(on: boolean) {

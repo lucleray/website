@@ -7,6 +7,7 @@ import {
   deskSizes,
   gravities,
   sizes,
+  speeds,
   weights,
   FontName,
   fonts,
@@ -341,6 +342,22 @@ export function SettingsPanel({ settings, onChange, onClose }: Props) {
             step={0.05}
             value={settings.gravity}
             onChange={(event) => set({ gravity: Number(event.target.value) })}
+          />
+        </label>
+
+        <label className={styles.field}>
+          <span className={styles.label}>
+            Speed
+            <span className={styles.value}>{settings.speed.toFixed(2)}</span>
+          </span>
+          <input
+            className={styles.range}
+            type="range"
+            min={speeds.min}
+            max={speeds.max}
+            step={0.05}
+            value={settings.speed}
+            onChange={(event) => set({ speed: Number(event.target.value) })}
           />
         </label>
       </div>
