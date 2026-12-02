@@ -1,81 +1,51 @@
 import React from 'react'
 import Head from 'next/head'
-import Link from 'next/link'
 
 import { Scene } from '../../components/ng/scene'
-import { grey } from '../../lib/ng/colors'
-import { MARGIN, write } from '../../lib/ng/hand'
+
+// The text and the desk sit side by side, in the middle of the screen. When
+// there is not enough room, the desk goes under the text.
+const layout: React.CSSProperties = {
+  display: 'flex',
+  flexWrap: 'wrap',
+  alignItems: 'center',
+  alignContent: 'center',
+  gap: 'clamp(32px, 6vw, 96px)',
+  boxSizing: 'border-box',
+  minHeight: '100dvh',
+  maxWidth: 1400,
+  margin: '0 auto',
+  padding: 'clamp(32px, 7vw, 96px)',
+}
 
 const text: React.CSSProperties = {
-  maxWidth: '13em',
-  margin: '0 0 0.6em 0',
-  fontSize: 'clamp(30px, 5vw, 60px)',
-  fontWeight: 700,
-  lineHeight: 1.1,
-  letterSpacing: '-0.05em',
+  flex: '1 1 260px',
+  maxWidth: '24em',
+  fontSize: 'clamp(16px, 1.5vw, 20px)',
+  lineHeight: 1.6,
 }
 
-const link: React.CSSProperties = { color: 'inherit' }
-
-const hidden: React.CSSProperties = {
-  position: 'absolute',
-  width: 1,
-  height: 1,
-  overflow: 'hidden',
-  clipPath: 'inset(50%)',
+const paragraph: React.CSSProperties = {
+  margin: '0 0 1.2em 0',
+  fontSize: 'inherit',
+  fontWeight: 400,
+  lineHeight: 'inherit',
+  letterSpacing: 0,
 }
 
-// A blank, like the ones of a paper form, with its answer written by hand:
-// the page only draws the line, and the world writes on it.
-function Blank({ children }: { children: string }) {
-  const answer = children.toUpperCase()
-  return (
-    <>
-      <span style={hidden}>{children}</span>
-      <span
-        aria-hidden
-        data-write={answer}
-        style={{
-          display: 'block',
-          marginTop: '0.3em',
-          aspectRatio: `${write(answer).width + MARGIN * 2} / 1.3`,
-          borderBottom: `0.05em solid ${grey}`,
-        }}
-      >
-        <noscript>{answer}</noscript>
-      </span>
-    </>
-  )
-}
-
-// Room in the page for drawings, side by side: each one is given by its name
-// in lib/ng/drawings.ts and the share of the width it takes. With a `basis`,
-// the smallest width of a share in pixels, they go on several rows if needed.
-function Room(props: {
-  height: string
-  drawings: Record<string, number>
-  basis?: number
-}) {
-  return (
-    <div style={{ ...text, display: 'flex', flexWrap: 'wrap' }}>
-      {Object.keys(props.drawings).map((name) => (
-        <div
-          key={name}
-          data-object={name}
-          style={{
-            flex: `${props.drawings[name]} 1 ${props.basis || 0}px`,
-            minWidth: 0,
-            height: props.height,
-          }}
-        />
-      ))}
-    </div>
-  )
+const desk: React.CSSProperties = {
+  flex: '2.2 1 300px',
+  height: 'min(70dvh, 78vw)',
 }
 
 function Out({ href, children }: { href: string; children: React.ReactNode }) {
   return (
-    <a style={link} target="_blank" rel="noreferrer" href={href}>
+    <a
+      style={{ color: 'inherit' }}
+      target="_blank"
+      rel="noreferrer"
+      href={href}
+    >
       {children}
     </a>
   )
@@ -89,64 +59,33 @@ export default function NgPage() {
         <meta name="theme-color" content="#000000" />
       </Head>
 
-      <h1 style={text}>
-        Hi, my name is <Blank>Luc Leray</Blank>
-      </h1>
+      <div style={layout}>
+        <div style={text}>
+          <h1 style={paragraph}>Hi, I'm Luc</h1>
 
-      <p style={text}>
-        I'm a french software engineer working at{' '}
-        <Out href="https://vercel.com">▲Vercel</Out>.
-      </p>
+          <p style={paragraph}>
+            I'm a french software engineer working at{' '}
+            <Out href="https://vercel.com">▲Vercel</Out>.
+          </p>
 
-      <Room
-        height="min(60vh, 90vw, 480px)"
-        drawings={{ eiffel: 3, arc: 3, vercel: 1 }}
-      />
+          <p style={paragraph}>
+            I started building websites{' '}
+            <Out href="http://lu.leray.free.fr/acceuil.html">15 years ago</Out>{' '}
+            with XHTML, Notepad++ and EasyPHP.
+          </p>
 
-      <p style={text}>
-        I started building websites{' '}
-        <Out href="http://lu.leray.free.fr/acceuil.html">15 years ago</Out> with
-        XHTML, Notepad++ and EasyPHP.
-      </p>
+          <p style={{ ...paragraph, marginBottom: 0 }}>
+            Previously, I cofounded{' '}
+            <Out href="https://sequence.work">Sequence</Out> and worked at{' '}
+            <Out href="https://supahands.com">Supahands</Out>,{' '}
+            <Out href="https://worldline.com/">Worldline</Out> and{' '}
+            <Out href="https://contentsquare.com">Content-Square</Out>.
+          </p>
+        </div>
 
-      <Room height="min(70vh, 80vw, 560px)" drawings={{ desk: 1 }} />
-
-      <p style={text}>
-        Previously, I cofounded <Out href="https://sequence.work">Sequence</Out>{' '}
-        and worked at <Out href="https://supahands.com">Supahands</Out>,{' '}
-        <Out href="https://worldline.com/">Worldline</Out> and{' '}
-        <Out href="https://contentsquare.com">Content-Square</Out>.
-      </p>
-
-      <Room
-        height="min(32vh, 46vw, 230px)"
-        basis={150}
-        drawings={{ plane: 1, computer: 1, card: 1, cursor: 1, floppy: 1 }}
-      />
-
-      <p style={text}>
-        More:{' '}
-        <Link style={link} href="/work">
-          Work
-        </Link>
-        ,{' '}
-        <Link style={link} href="/articles">
-          Articles
-        </Link>
-        ,{' '}
-        <Link style={link} href="/photos">
-          Photos
-        </Link>
-        ,{' '}
-        <Link style={link} href="/links">
-          Links
-        </Link>
-        .
-      </p>
-
-      <p style={text}>
-        Find me on <Out href="https://twitter.com/lucleray">Twitter</Out>.
-      </p>
+        {/* room for the desk, drawn by the world */}
+        <div data-desk style={desk} />
+      </div>
     </Scene>
   )
 }

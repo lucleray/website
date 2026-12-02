@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { Sketch } from './sketch'
 
 export type Point = [number, number, number]
-export type Flat = [number, number]
+type Flat = [number, number]
 
 // one rigid body of a drawing, and where it goes in the drawing
 export interface Piece {
@@ -31,16 +31,14 @@ export interface Tools {
     radius: number,
     height: number,
   ): void
-  // a flat shape facing the front, `depth` thick around `z`, optionally turned
-  slab(points: Flat[], z: number, depth: number, turn?: THREE.Euler): void
   line(points: Point[], closed?: boolean): void
 }
 
-export function circle(x: number, y: number, radius: number, count = 24) {
+function circle(x: number, y: number, radius: number, count = 24) {
   return arc(x, y, radius, 0, Math.PI * 2 * (1 - 1 / count), count - 1)
 }
 
-export function arc(
+function arc(
   x: number,
   y: number,
   radius: number,
@@ -56,49 +54,7 @@ export function arc(
   return points
 }
 
-export function rect(x0: number, y0: number, x1: number, y1: number): Flat[] {
-  return [
-    [x0, y0],
-    [x1, y0],
-    [x1, y1],
-    [x0, y1],
-  ]
-}
-
-// a rectangle with round corners
-export function rounded(
-  x0: number,
-  y0: number,
-  x1: number,
-  y1: number,
-  radius: number,
-) {
-  const quarter = Math.PI / 2
-  return arc(x1 - radius, y0 + radius, radius, -quarter, 0, 3).concat(
-    arc(x1 - radius, y1 - radius, radius, 0, quarter, 3),
-    arc(x0 + radius, y1 - radius, radius, quarter, quarter * 2, 3),
-    arc(x0 + radius, y0 + radius, radius, quarter * 2, quarter * 3, 3),
-  )
-}
-
-// a straight bar from a to b
-export function limb(a: Flat, b: Flat, width: number): Flat[] {
-  const length = Math.hypot(b[0] - a[0], b[1] - a[1])
-  const x = (((a[1] - b[1]) / length) * width) / 2
-  const y = (((b[0] - a[0]) / length) * width) / 2
-  return [
-    [a[0] + x, a[1] + y],
-    [a[0] - x, a[1] - y],
-    [b[0] - x, b[1] - y],
-    [b[0] + x, b[1] + y],
-  ]
-}
-
-export function lift(points: Flat[], z: number): Point[] {
-  return points.map(([x, y]) => [x, y, z])
-}
-
-// Drawings are described in their own unit: x goes right, y goes up and z
+// A drawing is described in its own unit: x goes right, y goes up and z
 // comes to the front. `scale` is the size of that unit in pixels.
 export function createPieces(scale: number) {
   const pieces: Piece[] = []
@@ -141,22 +97,6 @@ export function createPieces(scale: number) {
           contour,
           (-height * scale) / 2,
           (height * scale) / 2,
-          matrix,
-        )
-      },
-      slab(points, z, depth, turn) {
-        const contour = points.map(([x, y]) => {
-          const point = at(x, y, 0)
-          return new THREE.Vector2(point.x, point.y)
-        })
-        const middle = (z - origin[2]) * scale
-        const matrix = turn
-          ? new THREE.Matrix4().makeRotationFromEuler(turn)
-          : undefined
-        sketch.prism(
-          contour,
-          middle - (depth * scale) / 2,
-          middle + (depth * scale) / 2,
           matrix,
         )
       },

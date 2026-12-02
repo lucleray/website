@@ -4,7 +4,7 @@ import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js'
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
-// one outline: the outside of a prism, one of its holes, or a band
+// the outline of a prism
 interface Ring {
   points: THREE.Vector2[]
   normals: THREE.Vector2[]
@@ -20,8 +20,6 @@ const SMOOTH = Math.cos((30 * Math.PI) / 180)
 // how a line is drawn by hand: in short steps, never quite straight, and a
 // little too far past the corners. In pixels.
 const HAND = { step: 8, shake: 1, past: 2.5 }
-// half the thickness a band collides with, in pixels
-const GRIP = 3.5
 
 const local = new THREE.Vector3()
 const eye = new THREE.Vector3()
@@ -43,144 +41,60 @@ export class Sketch {
   private lines?: LineSegmentsGeometry
   private seed = ++sketches * 7919
 
-  // `shake` is how unsteady the hand is: less for small things
-  constructor(private shake = 1) {}
-
   prism(
     contour: THREE.Vector2[],
     z0: number,
     z1: number,
     matrix = new THREE.Matrix4(),
-    solid = true,
-    holes: THREE.Vector2[][] = [],
   ) {
-    // the outside turns one way and the holes the other, so that the right
-    // of each side is always away from the matter
-    const outside = tidy(contour, true)
-    const inside = holes.map((hole) => tidy(hole, false))
+    // counterclockwise, so that the right of each side is the outside
+    const points = contour.slice()
+    if (THREE.ShapeUtils.area(points) < 0) points.reverse()
+    const count = points.length
 
-    const shape = new THREE.Shape(outside)
-    shape.holes = inside.map((hole) => new THREE.Path(hole))
-    const fill = new THREE.ExtrudeGeometry(shape, {
+    const fill = new THREE.ExtrudeGeometry(new THREE.Shape(points), {
       depth: z1 - z0,
       bevelEnabled: false,
     })
-    fill.deleteAttribute('normal')
-    fill.deleteAttribute('uv')
     fill.translate(0, 0, z0)
     fill.applyMatrix4(matrix)
     this.fills.push(fill)
 
-    const inverse = matrix.clone().invert()
-    ;[outside].concat(inside).forEach((points) => {
-      const count = points.length
-      const corner = (i: number, z: number) =>
-        new THREE.Vector3(points[i].x, points[i].y, z).applyMatrix4(matrix)
-      const normals = points.map((point, i) => {
-        const next = points[(i + 1) % count]
-        return new THREE.Vector2(next.y - point.y, point.x - next.x).normalize()
-      })
-
-      this.stroke(
-        points.map((_, i) => corner(i, z0)),
-        true,
-      )
-      this.stroke(
-        points.map((_, i) => corner(i, z1)),
-        true,
-      )
-
-      const smooth: number[] = []
-      for (let i = 0; i < count; i++) {
-        if (normals[(i + count - 1) % count].dot(normals[i]) < SMOOTH) {
-          this.stroke([corner(i, z0), corner(i, z1)])
-        } else {
-          smooth.push(i)
-        }
-      }
-      if (smooth.length > 0) {
-        this.rings.push({ points, normals, z0, z1, matrix, inverse, smooth })
-      }
+    const corner = (i: number, z: number) =>
+      new THREE.Vector3(points[i].x, points[i].y, z).applyMatrix4(matrix)
+    const normals = points.map((point, i) => {
+      const next = points[(i + 1) % count]
+      return new THREE.Vector2(next.y - point.y, point.x - next.x).normalize()
     })
 
-    if (solid) {
-      const hull: number[] = []
-      outside.forEach((point) => {
-        start
-          .set(point.x, point.y, z0)
-          .applyMatrix4(matrix)
-          .toArray(hull, hull.length)
-        start
-          .set(point.x, point.y, z1)
-          .applyMatrix4(matrix)
-          .toArray(hull, hull.length)
-      })
-      this.hulls.push(new Float32Array(hull))
-    }
-  }
-
-  // A line with some depth, like a strip of paper standing on its edge: from
-  // the front it is a stroke of the pen.
-  band(points: THREE.Vector2[], z0: number, z1: number) {
-    const count = points.length
-    const at = (i: number, z: number) =>
-      new THREE.Vector3(points[i].x, points[i].y, z)
-    const positions: number[] = []
-    const normals: THREE.Vector2[] = []
-
-    for (let i = 0; i < count - 1; i++) {
-      const a = points[i]
-      const b = points[i + 1]
-      positions.push(a.x, a.y, z0, b.x, b.y, z0, b.x, b.y, z1)
-      positions.push(a.x, a.y, z0, b.x, b.y, z1, a.x, a.y, z1)
-
-      const normal = new THREE.Vector2(b.y - a.y, a.x - b.x).normalize()
-      normals.push(normal)
-
-      // it collides, and is grabbed, as something thicker than it looks
-      const x = normal.x * GRIP
-      const y = normal.y * GRIP
-      const hull: number[] = []
-      ;[z0, z1].forEach((z) => {
-        hull.push(a.x + x, a.y + y, z, a.x - x, a.y - y, z)
-        hull.push(b.x + x, b.y + y, z, b.x - x, b.y - y, z)
-      })
-      this.hulls.push(new Float32Array(hull))
-    }
-
-    const fill = new THREE.BufferGeometry()
-    fill.setAttribute(
-      'position',
-      new THREE.Float32BufferAttribute(positions, 3),
+    this.stroke(
+      points.map((_, i) => corner(i, z0)),
+      true,
     )
-    this.fills.push(fill)
-
-    this.stroke(points.map((_, i) => at(i, z0)))
-    this.stroke(points.map((_, i) => at(i, z1)))
+    this.stroke(
+      points.map((_, i) => corner(i, z1)),
+      true,
+    )
 
     const smooth: number[] = []
+    const hull: number[] = []
     for (let i = 0; i < count; i++) {
-      const end = i === 0 || i === count - 1
-      if (end || normals[i - 1].dot(normals[i]) < SMOOTH) {
-        this.stroke([at(i, z0), at(i, z1)])
+      if (normals[(i + count - 1) % count].dot(normals[i]) < SMOOTH) {
+        this.stroke([corner(i, z0), corner(i, z1)])
       } else {
         smooth.push(i)
       }
+      hull.push(...corner(i, z0).toArray(), ...corner(i, z1).toArray())
     }
+
+    this.hulls.push(new Float32Array(hull))
     if (smooth.length > 0) {
-      const matrix = new THREE.Matrix4()
-      this.rings.push({
-        points,
-        normals,
-        z0,
-        z1,
-        matrix,
-        inverse: matrix,
-        smooth,
-      })
+      const inverse = matrix.clone().invert()
+      this.rings.push({ points, normals, z0, z1, matrix, inverse, smooth })
     }
   }
 
+  // a line that is only drawn: it hides nothing and touches nothing
   line(points: THREE.Vector3[], closed = false) {
     this.stroke(points, closed)
   }
@@ -288,18 +202,9 @@ export class Sketch {
     }))
     const shaken = (point: THREE.Vector3, at: number) =>
       new THREE.Vector3(
-        point.x +
-          HAND.shake *
-            this.shake *
-            Math.sin(at * waves[0].rate + waves[0].phase),
-        point.y +
-          HAND.shake *
-            this.shake *
-            Math.sin(at * waves[1].rate + waves[1].phase),
-        point.z +
-          HAND.shake *
-            this.shake *
-            Math.sin(at * waves[2].rate + waves[2].phase),
+        point.x + HAND.shake * Math.sin(at * waves[0].rate + waves[0].phase),
+        point.y + HAND.shake * Math.sin(at * waves[1].rate + waves[1].phase),
+        point.z + HAND.shake * Math.sin(at * waves[2].rate + waves[2].phase),
       )
 
     let total = 0
@@ -352,14 +257,4 @@ export class Sketch {
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296
   }
-}
-
-// drops the repeated points of an outline and makes it turn the right way
-function tidy(contour: THREE.Vector2[], counterclockwise: boolean) {
-  const points = contour.filter((point, i) => {
-    const previous = contour[(i + contour.length - 1) % contour.length]
-    return point.distanceTo(previous) > 0.01
-  })
-  if (THREE.ShapeUtils.area(points) > 0 !== counterclockwise) points.reverse()
-  return points
 }

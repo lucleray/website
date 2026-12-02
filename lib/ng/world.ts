@@ -2,10 +2,8 @@ import * as THREE from 'three'
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
 import type { RigidBody } from '@dimforge/rapier3d-compat'
 import { grey } from './colors'
-import { drawings } from './drawings'
-import { MARGIN, write } from './hand'
-import { Sketch } from './sketch'
-import { ribbon, strokeToSketch } from './stroke'
+import { buildDesk } from './desk'
+import type { Sketch } from './sketch'
 
 // The world is measured in CSS pixels and laid over the page: its origin is
 // the top left corner of the page, the plane z = 0 lines up with the screen
@@ -16,37 +14,27 @@ const FOV = 30
 // nothing weighs anything, but everything slows down a little
 const DRAG = 0.5
 const GRAB = { stiffness: 140, damping: 22, spin: 4 }
-// how strongly a floating piece is held around its place
-const FLOAT = { pull: 6, slow: 2.5 }
 // how far pieces can drift to the front or to the back
 const DEPTH = 350
 // how far a pointer can move, in pixels, and still count as a click
 const CLICK = 6
-const RESET_TIME = 600
+// how long the pieces stay where they were left, and how long they take to
+// go back to their place, in milliseconds
+const REST = 4000
+const RETURN = 1600
+const DESK = { pitch: 0.6, yaw: 0.44, width: 3.5, height: 2.9 }
 
 interface Pose {
   position: THREE.Vector3
   quaternion: THREE.Quaternion
 }
 
-// A piece that floats: it wanders slowly around its place, by `drift` pixels
-// and `turn` radians, and comes back to it when pushed away.
-interface Float {
-  seed: number
-  drift: number
-  turn: number
-  radius: number
-  center?: THREE.Vector3
-}
-
 interface Item {
   body: RigidBody
   object: THREE.Object3D
+  sketch: Sketch
   home: Pose
   from?: Pose
-  sketch?: Sketch
-  float?: Float
-  drawn?: boolean
 }
 
 interface Point {
@@ -54,30 +42,11 @@ interface Point {
   y: number
 }
 
-// a rectangle of the page
-interface Rect {
-  left: number
-  top: number
-  width: number
-  height: number
-}
-
-export interface Options {
-  // called when the world leaves its initial state, and when it is back to it
-  onChange(touched: boolean): void
-}
-
-const clamp = (value: number, min: number, max: number) =>
-  Math.min(Math.max(value, min), max)
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 
-// `page` holds the text. In it, the elements marked `data-write` are blanks
-// filled in by hand and the ones marked `data-object` make room for a drawing.
-export async function createWorld(
-  container: HTMLElement,
-  page: HTMLElement,
-  options: Options,
-) {
+// `page` holds the text, and an element marked `data-desk` that makes room
+// for the desk.
+export async function createWorld(container: HTMLElement, page: HTMLElement) {
   const RAPIER = await import('@dimforge/rapier3d-compat')
   await RAPIER.init()
   await document.fonts.ready
@@ -86,16 +55,8 @@ export async function createWorld(
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
   renderer.setClearColor(0x000000, 0)
   const canvas = renderer.domElement
-  // a vertical swipe scrolls the page, any other one reaches the world
-  canvas.style.cssText = 'display:block;touch-action:pan-y;cursor:crosshair'
+  canvas.style.cssText = 'display:block;touch-action:pan-y'
   container.appendChild(canvas)
-
-  // the stroke being drawn, before it becomes a piece of the world
-  const draft = document.createElement('canvas')
-  draft.style.cssText =
-    'position:absolute;inset:0;width:100%;height:100%;pointer-events:none'
-  container.appendChild(draft)
-  const pen = draft.getContext('2d')
 
   const scene = new THREE.Scene()
   const camera = new THREE.PerspectiveCamera(FOV, 1, 10, 20000)
@@ -119,79 +80,37 @@ export async function createWorld(
   const world = new RAPIER.World({ x: 0, y: 0, z: 0 })
   world.lengthUnit = 30
 
-  const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  const screen = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0)
-
   let items: Item[] = []
   let width = 0
   let height = 0
   let pageWidth = 0
   let pageHeight = 0
   let scroll = -1
-  let touched = false
   let dirty = true
-  let resetStart = 0
   let frame = 0
   let last = performance.now()
 
-  let pointer: number | null = null
+  // whether something was moved, when it was last let go, and when
+  // everything started to go back to its place
+  let moved = false
+  let letGo = 0
+  let returning = 0
+
   let hover: Point | null = null
-  let stroke: Point[] | null = null
+  let press: { id: number; start: Point; travel: number } | null = null
   let grab: {
     item: Item
     local: THREE.Vector3
     plane: THREE.Plane
     target: THREE.Vector3
-    start: Point
     at: Point
-    travel: number
   } | null = null
 
   const raycaster = new THREE.Raycaster()
   const ndc = new THREE.Vector2()
   const anchor = new THREE.Vector3()
   const pull = new THREE.Vector3()
-  const turn = new THREE.Quaternion()
-  const goal = new THREE.Quaternion()
-  const euler = new THREE.Euler()
-
-  function setTouched(value: boolean) {
-    if (touched === value) return
-    touched = value
-    options.onChange(value)
-  }
-
-  function addItem(
-    object: THREE.Object3D,
-    hulls: Float32Array[],
-    pose: Pose,
-    extra?: Partial<Item>,
-  ) {
-    const body = world.createRigidBody(
-      RAPIER.RigidBodyDesc.dynamic()
-        .setTranslation(pose.position.x, pose.position.y, pose.position.z)
-        .setRotation(pose.quaternion)
-        .setLinearDamping(DRAG)
-        .setAngularDamping(DRAG),
-    )
-    hulls.forEach((points) => {
-      const collider = RAPIER.ColliderDesc.convexHull(points)
-      if (collider)
-        world.createCollider(
-          collider.setRestitution(0.5).setFriction(0.2),
-          body,
-        )
-    })
-
-    object.position.copy(pose.position)
-    object.quaternion.copy(pose.quaternion)
-    scene.add(object)
-
-    const item: Item = { body, object, home: pose, ...extra }
-    body.userData = item
-    items.push(item)
-    return item
-  }
+  const still = { x: 0, y: 0, z: 0 }
 
   function discard(item: Item) {
     scene.remove(item.object)
@@ -202,63 +121,22 @@ export async function createWorld(
     })
   }
 
-  // Writes a word by hand, with a thick pen, on the line at the bottom of a
-  // rectangle of the page. Each letter is a floating piece.
-  function addWriting(text: string, rect: Rect) {
-    const { letters, width } = write(text)
-    const size = rect.width / (width + MARGIN * 2)
+  // lays the desk out in the room the page makes for it
+  function build() {
+    items.forEach(discard)
+    items = []
+    moved = false
+    returning = 0
 
-    letters.forEach(({ letter, x }, i) => {
-      const sketch = new Sketch()
-      letter.strokes.forEach((stroke) => {
-        const points = stroke.points.map(
-          ([u, v]) => new THREE.Vector2(u * size, v * size),
-        )
-        const path = stroke.curve
-          ? new THREE.SplineCurve(points).getPoints(20)
-          : points
-        ribbon(sketch, path, size * 0.085, size * 0.36)
-      })
+    const room = page.querySelector('[data-desk]')
+    const box = room ? room.getBoundingClientRect() : null
+    if (!box || box.width === 0 || box.height === 0) return
 
-      // no two letters stand quite the same way
-      const position = new THREE.Vector3(
-        rect.left + (MARGIN + x) * size,
-        -rect.top - rect.height + size * (0.14 + 0.03 * Math.sin(i * 1.7)),
-        0,
-      )
-      const quaternion = new THREE.Quaternion().setFromEuler(
-        new THREE.Euler(0, 0, 0.05 * Math.sin(i * 2.3)),
-      )
-      addItem(
-        sketch.build(fill, line),
-        sketch.hulls,
-        { position, quaternion },
-        {
-          sketch,
-          float: {
-            seed: items.length * 1.7,
-            drift: size * 0.06,
-            turn: 0.4,
-            radius: size * 0.35,
-          },
-        },
-      )
-    })
-  }
-
-  // places a drawing in the middle of a rectangle of the page
-  function addDrawing(name: string, rect: Rect) {
-    const drawing = drawings[name]
-    if (!drawing) return
-
-    const scale = Math.min(
-      rect.width / drawing.width,
-      rect.height / drawing.height,
-    )
+    const scale = Math.min(box.width / DESK.width, box.height / DESK.height)
     const quaternion = new THREE.Quaternion().setFromEuler(
-      new THREE.Euler(drawing.pitch, drawing.yaw, 0),
+      new THREE.Euler(DESK.pitch, DESK.yaw, 0),
     )
-    const pieces = drawing.build(scale).map((piece) => {
+    const pieces = buildDesk(scale).map((piece) => {
       const object = piece.sketch.build(fill, line)
       object.position.copy(piece.origin).applyQuaternion(quaternion)
       object.quaternion.copy(quaternion)
@@ -269,67 +147,43 @@ export async function createWorld(
     const bounds = new THREE.Box3()
     pieces.forEach(({ object }) => bounds.expandByObject(object.children[0]))
     const shift = new THREE.Vector3(
-      rect.left + rect.width / 2,
-      -rect.top - rect.height / 2,
+      box.left + window.scrollX + box.width / 2,
+      -box.top - window.scrollY - box.height / 2,
       0,
     ).sub(bounds.getCenter(new THREE.Vector3()))
 
-    const room = Math.min(rect.width, rect.height)
     pieces.forEach(({ object, sketch }) => {
-      const position = object.position.clone().add(shift)
-      const float =
-        drawing.turn === undefined
-          ? undefined
-          : {
-              seed: items.length * 1.7,
-              drift: room * 0.04,
-              turn: drawing.turn,
-              radius: room * 0.25,
-            }
-      addItem(
-        object,
-        sketch.hulls,
-        { position, quaternion: quaternion.clone() },
-        { sketch, float },
+      object.position.add(shift)
+      const { x, y, z } = object.position
+      const body = world.createRigidBody(
+        RAPIER.RigidBodyDesc.dynamic()
+          .setTranslation(x, y, z)
+          .setRotation(quaternion)
+          .setLinearDamping(DRAG)
+          .setAngularDamping(DRAG),
       )
-    })
-  }
-
-  function build() {
-    const left = window.scrollX
-    const top = window.scrollY
-
-    const blanks = page.querySelectorAll<HTMLElement>('[data-write]')
-    for (let i = 0; i < blanks.length; i++) {
-      const box = blanks[i].getBoundingClientRect()
-      addWriting(blanks[i].dataset.write, {
-        left: box.left + left,
-        top: box.top + top,
-        width: box.width,
-        height: blanks[i].clientHeight,
+      sketch.hulls.forEach((points) => {
+        const collider = RAPIER.ColliderDesc.convexHull(points)
+        if (collider) {
+          world.createCollider(
+            collider.setRestitution(0.5).setFriction(0.2),
+            body,
+          )
+        }
       })
-    }
 
-    const slots = page.querySelectorAll<HTMLElement>('[data-object]')
-    for (let i = 0; i < slots.length; i++) {
-      const box = slots[i].getBoundingClientRect()
-      if (box.width > 0 && box.height > 0) {
-        addDrawing(slots[i].dataset.object, {
-          left: box.left + left,
-          top: box.top + top,
-          width: box.width,
-          height: box.height,
-        })
+      const home = {
+        position: object.position.clone(),
+        quaternion: quaternion.clone(),
       }
-    }
+      const item = { body, object, sketch, home }
+      body.userData = item
+      items.push(item)
+      scene.add(object)
+    })
 
     // the first step lets the world know where everything is, for picking
     world.step()
-  }
-
-  function clear() {
-    items.forEach(discard)
-    items = []
   }
 
   function rayAt(point: Point) {
@@ -392,67 +246,6 @@ export async function createWorld(
     )
   }
 
-  // makes a floating piece wander slowly around its place, and turn
-  function float(item: Item, time: number, dt: number) {
-    const { body, home } = item
-    const { seed, drift, turn: angle, radius } = item.float
-    const center = body.worldCom()
-    if (!item.float.center)
-      item.float.center = new THREE.Vector3(center.x, center.y, center.z)
-    const place = item.float.center
-
-    const velocity = body.linvel()
-    const k = body.mass() * dt
-    body.applyImpulse(
-      {
-        x:
-          ((place.x + drift * Math.sin(0.31 * time + seed) - center.x) *
-            FLOAT.pull -
-            velocity.x * FLOAT.slow) *
-          k,
-        y:
-          ((place.y + drift * Math.sin(0.23 * time + seed * 2.1) - center.y) *
-            FLOAT.pull -
-            velocity.y * FLOAT.slow) *
-          k,
-        z:
-          ((place.z +
-            drift * 2 * Math.sin(0.17 * time + seed * 3.7) -
-            center.z) *
-            FLOAT.pull -
-            velocity.z * FLOAT.slow) *
-          k,
-      },
-      true,
-    )
-
-    // the rotation left to do, as an axis scaled by an angle
-    euler.set(
-      angle * Math.sin(0.27 * time + seed * 1.3),
-      angle * Math.sin(0.21 * time + seed * 2.9),
-      angle * 0.5 * Math.sin(0.19 * time + seed * 4.1),
-    )
-    const rotation = body.rotation()
-    goal.setFromEuler(euler).premultiply(home.quaternion)
-    turn
-      .set(-rotation.x, -rotation.y, -rotation.z, rotation.w)
-      .premultiply(goal)
-    if (turn.w < 0) turn.set(-turn.x, -turn.y, -turn.z, -turn.w)
-    const sine = Math.sqrt(1 - Math.min(turn.w * turn.w, 1))
-    const left = sine < 1e-4 ? 0 : (2 * Math.acos(Math.min(turn.w, 1))) / sine
-
-    const spin = body.angvel()
-    const inertia = body.mass() * radius * radius * dt
-    body.applyTorqueImpulse(
-      {
-        x: (turn.x * left * FLOAT.pull - spin.x * FLOAT.slow) * inertia,
-        y: (turn.y * left * FLOAT.pull - spin.y * FLOAT.slow) * inertia,
-        z: (turn.z * left * FLOAT.pull - spin.z * FLOAT.slow) * inertia,
-      },
-      true,
-    )
-  }
-
   // gently brings back the pieces that float away from the page
   function contain(awake: Item[], dt: number) {
     awake.forEach(({ body }) => {
@@ -466,63 +259,36 @@ export async function createWorld(
     })
   }
 
-  function release() {
-    if (!grab) return
-    grab.item.body.setAngularDamping(DRAG)
-    grab = null
-    canvas.style.cursor = 'crosshair'
+  // leaves every piece where it is drawn, without any speed
+  function settle(pose: (item: Item) => Pose) {
+    items.forEach((item) => {
+      const { position, quaternion } = pose(item)
+      item.body.setTranslation(position, false)
+      item.body.setRotation(quaternion, false)
+      item.body.setLinvel(still, false)
+      item.body.setAngvel(still, false)
+      item.body.sleep()
+    })
+    world.step()
+    returning = 0
   }
 
-  function drawDraft() {
-    pen.clearRect(0, 0, width, height)
-    if (!stroke || stroke.length < 2) return
-    pen.beginPath()
-    stroke.forEach((point, i) =>
-      i === 0 ? pen.moveTo(point.x, point.y) : pen.lineTo(point.x, point.y),
-    )
-    pen.strokeStyle = grey
-    pen.lineWidth = 2
-    pen.lineJoin = pen.lineCap = 'round'
-    pen.stroke()
-  }
+  // after a while, everything floats back to its place on the desk
+  function stepReturn(now: number) {
+    const t = Math.min(Math.max((now - returning) / RETURN, 0), 1)
+    const eased = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(2 - 2 * t, 3) / 2
+    items.forEach(({ object, from, home }) => {
+      object.position.lerpVectors(from.position, home.position, eased)
+      object.quaternion.slerpQuaternions(
+        from.quaternion,
+        home.quaternion,
+        eased,
+      )
+    })
+    if (t < 1) return
 
-  // lifts the stroke off the screen: it becomes a piece of the world
-  function finishStroke() {
-    const points = stroke
-    stroke = null
-    drawDraft()
-
-    // not a stroke but a click: it goes to the link behind, if any
-    if (points.length < 3) {
-      const link = linkAt(points[0])
-      if (link) link.click()
-      return
-    }
-
-    const lifted = points.map((point) =>
-      rayAt(point).intersectPlane(screen, new THREE.Vector3()),
-    )
-    const position = new THREE.Box3()
-      .setFromPoints(lifted)
-      .getCenter(new THREE.Vector3())
-    const sketch = strokeToSketch(
-      lifted.map(
-        (point) =>
-          new THREE.Vector2(point.x - position.x, point.y - position.y),
-      ),
-    )
-    if (!sketch) return
-
-    const item = addItem(
-      sketch.build(fill, line),
-      sketch.hulls,
-      { position, quaternion: new THREE.Quaternion() },
-      { sketch, drawn: true },
-    )
-    // a slow spin, to show that it is not flat anymore
-    const spin = () => (Math.random() - 0.5) * 1.6
-    item.body.setAngvel({ x: spin(), y: spin(), z: spin() / 4 }, true)
-    setTouched(true)
+    settle((item) => item.home)
+    moved = false
   }
 
   function locate(event: PointerEvent): Point {
@@ -531,17 +297,19 @@ export async function createWorld(
   }
 
   function onPointerDown(event: PointerEvent) {
-    if (resetStart || pointer !== null) return
-    if (event.pointerType === 'mouse' && event.button !== 0) return
+    if (press || (event.pointerType === 'mouse' && event.button !== 0)) return
     const point = locate(event)
-    pointer = event.pointerId
-    canvas.setPointerCapture(pointer)
+    press = { id: event.pointerId, start: point, travel: 0 }
+    canvas.setPointerCapture(event.pointerId)
+
+    // a piece can be caught on its way back
+    if (returning) {
+      settle((item) => item.object)
+      letGo = performance.now()
+    }
 
     const hit = pick(point)
-    if (!hit) {
-      stroke = [point]
-      return
-    }
+    if (!hit) return
 
     const body = hit.item.body
     const rotation = body.rotation()
@@ -559,16 +327,15 @@ export async function createWorld(
           ).invert(),
         ),
       plane: new THREE.Plane().setFromNormalAndCoplanarPoint(
-        screen.normal,
+        camera.getWorldDirection(new THREE.Vector3()),
         hit.point,
       ),
       target: hit.point,
-      start: point,
       at: point,
-      travel: 0,
     }
     body.setAngularDamping(GRAB.spin)
     canvas.style.cursor = 'grabbing'
+    moved = true
   }
 
   // a finger that lands on a piece moves it, instead of scrolling the page
@@ -578,80 +345,29 @@ export async function createWorld(
 
   function onPointerMove(event: PointerEvent) {
     const point = locate(event)
-    if (event.pointerId !== pointer) {
-      if (pointer === null) hover = point
-      return
-    }
-
-    if (grab) {
-      grab.at = point
-      grab.travel = Math.max(grab.travel, distance(point, grab.start))
-      if (grab.travel > CLICK) setTouched(true)
-    } else if (stroke && distance(point, stroke[stroke.length - 1]) > 1.5) {
-      stroke.push(point)
-      drawDraft()
+    if (!press) {
+      hover = point
+    } else if (press.id === event.pointerId) {
+      press.travel = Math.max(press.travel, distance(point, press.start))
+      if (grab) grab.at = point
     }
   }
 
   function onPointerUp(event: PointerEvent) {
-    if (event.pointerId !== pointer) return
-    pointer = null
+    if (!press || press.id !== event.pointerId) return
+    const { start, travel } = press
+    press = null
 
     if (grab) {
-      release()
-    } else if (stroke && event.type === 'pointerup') {
-      finishStroke()
-    } else {
-      // the page took the gesture over, to scroll
-      stroke = null
-      drawDraft()
+      grab.item.body.setAngularDamping(DRAG)
+      grab = null
+      canvas.style.cursor = ''
+      letGo = performance.now()
+    } else if (event.type === 'pointerup' && travel <= CLICK) {
+      // a click next to the desk goes to the link behind, if any
+      const link = linkAt(start)
+      if (link) link.click()
     }
-  }
-
-  // puts everything back in place, and forgets the drawings
-  function reset() {
-    if (resetStart) return
-    release()
-    stroke = null
-    drawDraft()
-
-    items = items.filter((item) => {
-      if (item.drawn) discard(item)
-      return !item.drawn
-    })
-    items.forEach((item) => {
-      item.from = {
-        position: item.object.position.clone(),
-        quaternion: item.object.quaternion.clone(),
-      }
-    })
-    resetStart = performance.now()
-  }
-
-  function stepReset(now: number) {
-    const t = clamp((now - resetStart) / RESET_TIME, 0, 1)
-    const eased = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(2 - 2 * t, 3) / 2
-    items.forEach(({ object, from, home }) => {
-      object.position.lerpVectors(from.position, home.position, eased)
-      object.quaternion.slerpQuaternions(
-        from.quaternion,
-        home.quaternion,
-        eased,
-      )
-    })
-    if (t < 1) return
-
-    const still = { x: 0, y: 0, z: 0 }
-    items.forEach(({ body, home }) => {
-      body.setTranslation(home.position, false)
-      body.setRotation(home.quaternion, false)
-      body.setLinvel(still, false)
-      body.setAngvel(still, false)
-      body.sleep()
-    })
-    world.step()
-    resetStart = 0
-    setTouched(false)
   }
 
   function tick(now: number) {
@@ -675,47 +391,42 @@ export async function createWorld(
     }
     if (grab) rayAt(grab.at).intersectPlane(grab.plane, grab.target)
 
-    if (resetStart) {
-      stepReset(now)
+    if (moved && !grab && !returning && now - letGo > REST) {
+      items.forEach((item) => {
+        item.from = {
+          position: item.object.position.clone(),
+          quaternion: item.object.quaternion.clone(),
+        }
+      })
+      returning = now
+    }
+
+    if (returning) {
+      stepReturn(now)
       moving = true
     } else {
-      // the floating pieces only move when they are near the screen
-      const floating = calm
-        ? []
-        : items.filter(
-            (item) =>
-              item.float &&
-              item !== (grab && grab.item) &&
-              item.home.position.y < -scroll + height &&
-              item.home.position.y > -scroll - height * 2,
-          )
       const awake = items.filter((item) => !item.body.isSleeping())
-
-      if (awake.length > 0 || floating.length > 0 || grab) {
+      if (awake.length > 0 || grab) {
         // small steps keep the grabbed piece steady and the thin ones solid
         const steps = Math.ceil(dt * 100)
         world.timestep = dt / steps
         for (let i = 0; i < steps; i++) {
           pullGrabbed(dt / steps)
-          floating.forEach((item) => float(item, now / 500, dt / steps))
           contain(awake, dt / steps)
           world.step()
         }
         awake.forEach(sync)
-        floating.forEach(sync)
         if (grab) sync(grab.item)
         moving = true
       }
     }
 
     if (hover) {
-      if (!grab && !stroke) {
-        canvas.style.cursor = pick(hover)
-          ? 'grab'
-          : linkAt(hover)
-            ? 'pointer'
-            : 'crosshair'
-      }
+      canvas.style.cursor = pick(hover)
+        ? 'grab'
+        : linkAt(hover)
+          ? 'pointer'
+          : ''
       hover = null
     }
 
@@ -723,7 +434,6 @@ export async function createWorld(
     dirty = false
 
     items.forEach((item) => {
-      if (!item.sketch) return
       item.object.updateMatrixWorld()
       item.sketch.outline(camera.position)
     })
@@ -736,29 +446,20 @@ export async function createWorld(
       height = container.clientHeight
       if (width === 0 || height === 0) return
 
-      const ratio = renderer.getPixelRatio()
       renderer.setSize(width, height)
-      draft.width = width * ratio
-      draft.height = height * ratio
-      pen.setTransform(ratio, 0, 0, ratio, 0, 0)
-
       camera.aspect = width / height
       camera.updateProjectionMatrix()
       scroll = -1
     }
 
-    // the world is laid out again when the text of the page moves: always
-    // when its width changes, and as long as nothing was touched otherwise
+    // the desk is laid out again when the page changes: always when its
+    // width does, and as long as nothing was moved otherwise
     const changed =
       page.offsetWidth !== pageWidth ||
-      (!touched && page.offsetHeight !== pageHeight)
+      (!moved && page.offsetHeight !== pageHeight)
     pageWidth = page.offsetWidth
     pageHeight = page.offsetHeight
-    if (changed && !resetStart) {
-      clear()
-      build()
-      setTouched(false)
-    }
+    if (changed) build()
     dirty = true
   }
 
@@ -775,15 +476,13 @@ export async function createWorld(
   frame = requestAnimationFrame(tick)
 
   return {
-    reset,
     dispose() {
       cancelAnimationFrame(frame)
       observer.disconnect()
-      clear()
+      items.forEach(discard)
       renderer.dispose()
       world.free()
       container.removeChild(canvas)
-      container.removeChild(draft)
     },
   }
 }
