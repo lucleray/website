@@ -15,8 +15,15 @@ import { SettingsButton, SettingsPanel } from './settings-panel'
 type World = Awaited<ReturnType<typeof import('../lib/world').createWorld>>
 
 // The page: its text, given as children, and the world floating over it.
-export function Scene({ children }: { children: React.ReactNode }) {
-  const pageRef = useRef<HTMLElement | null>(null)
+// What is given as `below` comes under them, out of the world.
+export function Scene({
+  children,
+  below,
+}: {
+  children: React.ReactNode
+  below?: React.ReactNode
+}) {
+  const pageRef = useRef<HTMLDivElement | null>(null)
   const containerRef = useRef<HTMLDivElement | null>(null)
   const worldRef = useRef<World | null>(null)
   const [settings, setSettings] = useState<Settings>(defaults)
@@ -123,31 +130,32 @@ export function Scene({ children }: { children: React.ReactNode }) {
         <style>{`html, body { background: ${theme.background} !important; }`}</style>
       </Head>
 
-      {/* the world is laid over the page, and scrolls with it */}
-      <div style={{ position: 'relative' }}>
-        <main
-          ref={pageRef}
-          style={{
-            color: theme.text,
-            fontFamily: fontFamilies[settings.font],
-            fontWeight: settings.weight,
-            ['--ng-size' as string]: settings.size,
-          }}
-        >
-          {children}
-        </main>
+      <main
+        style={{
+          color: theme.text,
+          fontFamily: fontFamilies[settings.font],
+          fontWeight: settings.weight,
+          ['--ng-size' as string]: settings.size,
+        }}
+      >
+        {/* the world is laid over the page, and scrolls with it */}
+        <div style={{ position: 'relative' }}>
+          <div ref={pageRef}>{children}</div>
 
-        <div
-          ref={containerRef}
-          style={{
-            position: 'absolute',
-            inset: 0,
-            zIndex: 1,
-            overflow: 'hidden',
-            pointerEvents: 'none',
-          }}
-        />
-      </div>
+          <div
+            ref={containerRef}
+            style={{
+              position: 'absolute',
+              inset: 0,
+              zIndex: 1,
+              overflow: 'hidden',
+              pointerEvents: 'none',
+            }}
+          />
+        </div>
+
+        {below}
+      </main>
 
       {open && (
         <SettingsPanel

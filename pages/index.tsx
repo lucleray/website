@@ -1,7 +1,8 @@
 import React from 'react'
 import Head from 'next/head'
-import { track } from '@vercel/analytics'
 
+import source from '../public/index.md'
+import { Markdown } from '../components/markdown'
 import { Scene } from '../components/scene'
 
 // The text and the desk sit side by side, in the middle of the screen. When
@@ -28,72 +29,84 @@ const text: React.CSSProperties = {
   lineHeight: 1.6,
 }
 
-const paragraph: React.CSSProperties = {
-  margin: '0 0 1.2em 0',
-  fontSize: 'inherit',
-  fontWeight: 'inherit',
-  lineHeight: 'inherit',
-  letterSpacing: 0,
-}
-
 const desk: React.CSSProperties = {
   flex: '2.2 1 300px',
   height: 'min(70svh, 78vw)',
 }
 
-function Out({ href, children }: { href: string; children: React.ReactNode }) {
-  // a middle click opens the link too, without a click
-  const onClick = () => track('link_clicked', { link: new URL(href).hostname })
-  return (
-    <a
-      style={{ color: 'inherit' }}
-      target="_blank"
-      rel="noreferrer"
-      href={href}
-      onClick={onClick}
-      onAuxClick={onClick}
-    >
-      {children}
-    </a>
-  )
+// The rest of the text comes under the screen, smaller and fainter: it is
+// there for those who scroll, and for the agents that read the page.
+const more: React.CSSProperties = {
+  boxSizing: 'border-box',
+  maxWidth: 1400,
+  margin: '0 auto',
+  padding: '0 clamp(32px, 7vw, 96px) clamp(32px, 7vw, 96px)',
+  fontSize: 'calc(clamp(13px, 1.1vw, 15px) * var(--ng-size, 1))',
+  lineHeight: 1.6,
+  opacity: 0.6,
+}
+
+// who the site is about, for the agents and the search engines that read it
+const person = {
+  '@context': 'https://schema.org',
+  '@type': 'Person',
+  '@id': 'https://lucleray.com/#luc',
+  name: 'Luc Leray',
+  url: 'https://lucleray.com/',
+  description: 'French software engineer working at Vercel.',
+  jobTitle: 'Software engineer',
+  worksFor: {
+    '@type': 'Organization',
+    name: 'Vercel',
+    url: 'https://vercel.com',
+  },
+  knowsAbout: ['Vercel', 'Next.js', 'Websites'],
+  nationality: { '@type': 'Country', name: 'France' },
+  address: {
+    '@type': 'PostalAddress',
+    addressLocality: 'Paris',
+    addressCountry: 'FR',
+  },
+  contactPoint: {
+    '@type': 'ContactPoint',
+    contactType: 'personal',
+    url: 'https://lucleray.com/contact',
+  },
+  sameAs: [
+    'https://x.com/lucleray',
+    'https://github.com/lucleray',
+    'https://www.linkedin.com/in/lucleray',
+  ],
 }
 
 export default function NgPage() {
+  // what comes before the first subtitle is next to the desk
+  const [intro, ...rest] = source.split(/\n(?=## )/)
+
   return (
-    <Scene>
+    <Scene
+      below={
+        <div style={more}>
+          <div style={{ maxWidth: '36em' }}>
+            <Markdown source={rest.join('\n')} />
+          </div>
+        </div>
+      }
+    >
       <Head>
         <title>Luc Leray</title>
         <meta name="theme-color" content="#000000" />
+        <link rel="canonical" href="https://lucleray.com/" />
+        <link rel="alternate" type="text/markdown" href="/index.md" />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(person) }}
+        />
       </Head>
 
       <div style={layout}>
         <div style={text}>
-          <h1 style={paragraph}>Hi, I'm Luc Leray</h1>
-
-          <p style={paragraph}>
-            I'm a french software engineer working at{' '}
-            <Out href="https://vercel.com">▲Vercel</Out>.
-          </p>
-
-          <p style={paragraph}>
-            I started building websites{' '}
-            <Out href="http://lu.leray.free.fr/acceuil.html">20 years ago</Out>{' '}
-            with XHTML, Notepad++ and EasyPHP.
-          </p>
-
-          <p style={paragraph}>
-            Previously, I cofounded{' '}
-            <Out href="https://sequencework.vercel.app/">Sequence</Out> and worked at{' '}
-            <Out href="https://supahands.com">Supahands</Out>,{' '}
-            <Out href="https://worldline.com/">Worldline</Out> and{' '}
-            <Out href="https://contentsquare.com">Content-Square</Out>.
-          </p>
-
-          <p style={{ ...paragraph, marginBottom: 0 }}>
-            Find me on <Out href="https://x.com/lucleray">X (Twitter)</Out>,{' '}
-            <Out href="https://github.com/lucleray">GitHub</Out>, and{' '}
-            <Out href="https://www.linkedin.com/in/lucleray">LinkedIn</Out>.
-          </p>
+          <Markdown source={intro} />
         </div>
 
         {/* room for the desk, drawn by the world */}
