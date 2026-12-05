@@ -3,6 +3,7 @@ import Head from 'next/head'
 
 import { defaults, loadSettings, themeOf } from '../lib/settings'
 import { fontFamilies, fontVariables } from './fonts'
+import { Markdown } from './markdown'
 
 // as far from the edges of the screen as the text of the home page
 const layout: React.CSSProperties = {
@@ -19,11 +20,14 @@ const text: React.CSSProperties = {
   lineHeight: 1.6,
 }
 
-// A page of text, such as the about page. It has the font and the colors of
-// the home page, the ones chosen in its settings, but not its desk.
-export function Page({ children }: { children: React.ReactNode }) {
+// A page of text, such as the about page: `source` is its markdown, and
+// `path` where it is on the site. It has the font and the colors of the home
+// page, the ones chosen in its settings, but not its desk.
+export function Page({ path, source }: { path: string; source: string }) {
   const [settings, setSettings] = useState(defaults)
   const theme = themeOf(settings)
+  // the title of the page is its first line
+  const title = source.match(/^# (.*)/)[1]
 
   useEffect(() => {
     setSettings(loadSettings())
@@ -32,6 +36,9 @@ export function Page({ children }: { children: React.ReactNode }) {
   return (
     <div className={fontVariables}>
       <Head>
+        <title>{`${title} - Luc Leray`}</title>
+        <link rel="canonical" href={`https://lucleray.com${path}`} />
+        <link rel="alternate" type="text/markdown" href={`${path}.md`} />
         <meta name="theme-color" content={theme.background} />
         <style>{`html, body { background: ${theme.background} !important; }`}</style>
       </Head>
@@ -45,7 +52,9 @@ export function Page({ children }: { children: React.ReactNode }) {
         }}
       >
         <div style={layout}>
-          <div style={text}>{children}</div>
+          <div style={text}>
+            <Markdown source={source} />
+          </div>
         </div>
       </main>
     </div>

@@ -10,6 +10,9 @@ const markdown = {
 }
 
 const config: NextConfig = {
+  // a page imports its markdown file as text
+  turbopack: { rules: { '*.md': { type: 'text' } } },
+
   rewrites: async () => ({
     beforeFiles: [
       { source: '/', has: [markdown], destination: '/index.md' },

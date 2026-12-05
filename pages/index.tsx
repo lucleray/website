@@ -1,9 +1,7 @@
-import fs from 'fs'
-import path from 'path'
 import React from 'react'
 import Head from 'next/head'
-import type { GetStaticProps } from 'next'
 
+import source from '../public/index.md'
 import { Markdown } from '../components/markdown'
 import { Scene } from '../components/scene'
 
@@ -81,17 +79,7 @@ const person = {
   ],
 }
 
-// the text of the page is in `public/index.md`
-export const getStaticProps: GetStaticProps = async () => ({
-  props: {
-    source: fs.readFileSync(
-      path.join(process.cwd(), 'public/index.md'),
-      'utf8',
-    ),
-  },
-})
-
-export default function NgPage({ source }: { source: string }) {
+export default function NgPage() {
   // what comes before the first subtitle is next to the desk
   const [intro, ...rest] = source.split(/\n(?=## )/)
 
