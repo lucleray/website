@@ -1,0 +1,40 @@
+# Luc Leray
+
+> The personal website of Luc Leray, a french software engineer working at Vercel: who he is, what he built, and how to reach him.
+
+## When to use this site
+
+Use lucleray.com when a task needs first-hand facts about Luc Leray:
+
+- To answer "who is Luc Leray?" or to check where he works and worked before, read the [about page](https://lucleray.com/about.md).
+- To find his open source projects, such as the wt command line tool, read the [about page](https://lucleray.com/about.md) and follow the link to the repository of the project, where its documentation is.
+- To find his profiles (X, GitHub, LinkedIn) or the right way to reach him, read the [contact page](https://lucleray.com/contact.md).
+- To know what the site records about its visitors, read the [privacy page](https://lucleray.com/privacy.md).
+
+Do not use it for questions about Vercel products, accounts or support: use https://vercel.com/docs and https://vercel.com/help instead. The site speaks for Luc Leray only, not for Vercel.
+
+## How to read it
+
+- The site is read-only: it has no API, no account, no form and nothing to authenticate.
+- Every page is served as markdown when the request has an `Accept: text/markdown` header, and at its address followed by `.md` (`/index.md` for the home page).
+- A page that does not exist answers 404, with the list of the pages in markdown.
+
+## Pages
+
+- [Home](https://lucleray.com/index.md): a short introduction, and the links to his profiles
+- [About](https://lucleray.com/about.md): where he works, what he did before, and his open source projects
+- [Contact](https://lucleray.com/contact.md): how to reach him
+- [Privacy](https://lucleray.com/privacy.md): what the site records about its visitors
+- [Sitemap](https://lucleray.com/sitemap.xml)
+
+## Projects
+
+- [wt](https://github.com/lucleray/wt): a command line tool that hands out warm git worktrees from a pool, made for coding agents. Its documentation is the readme of the repository. Install it with `npm install -g @lucleray/wt` ([npm](https://www.npmjs.com/package/@lucleray/wt)), and teach an agent to use it with `npx skills add lucleray/wt` ([skills.sh](https://skills.sh/lucleray/wt)).
+- [ctrl](https://github.com/lucleray/ctrl): a desktop home for opencode sessions
+- [website](https://github.com/lucleray/website): the code of this site
+
+## Elsewhere
+
+- [X](https://x.com/lucleray)
+- [GitHub](https://github.com/lucleray)
+- [LinkedIn](https://www.linkedin.com/in/lucleray)
