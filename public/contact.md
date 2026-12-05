@@ -10,7 +10,7 @@ For a question or a bug in one of my open source projects, open an issue on its 
 
 ## About Vercel
 
-I can't help with a Vercel account, a deployment or an invoice: [Vercel's support](https://vercel.com/help) can. The [documentation](https://vercel.com/docs) of Vercel answers most questions about its products.
+I work at Vercel, but I can't help with an account, a deployment or an invoice from here: [Vercel's support](https://vercel.com/help) can.
 
 ## More
 

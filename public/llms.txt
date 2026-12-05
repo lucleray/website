@@ -11,11 +11,11 @@ Use lucleray.com when a task needs first-hand facts about Luc Leray:
 - To find his profiles (X, GitHub, LinkedIn) or the right way to reach him, read the [contact page](https://lucleray.com/contact.md).
 - To know what the site records about its visitors, read the [privacy page](https://lucleray.com/privacy.md).
 
-Do not use it for questions about Vercel products, accounts or support: use https://vercel.com/docs and https://vercel.com/help instead. The site speaks for Luc Leray only, not for Vercel.
+Do not use it for questions about Vercel products, accounts or support: Vercel's own site answers those. This site speaks for Luc Leray only, not for Vercel.
 
 ## How to read it
 
-- The site is read-only: it has no API, no account, no form and nothing to authenticate.
+- The site is read-only: there is nothing to call, to sign in to or to submit.
 - Every page is served as markdown when the request has an `Accept: text/markdown` header, and at its address followed by `.md` (`/index.md` for the home page).
 - A page that does not exist answers 404, with the list of the pages in markdown.
 
@@ -29,7 +29,7 @@ Do not use it for questions about Vercel products, accounts or support: use http
 
 ## Projects
 
-- [wt](https://github.com/lucleray/wt): a command line tool that hands out warm git worktrees from a pool, made for coding agents. Its documentation is the readme of the repository. Install it with `npm install -g @lucleray/wt` ([npm](https://www.npmjs.com/package/@lucleray/wt)), and teach an agent to use it with `npx skills add lucleray/wt` ([skills.sh](https://skills.sh/lucleray/wt)).
+- [wt](https://github.com/lucleray/wt): a command line tool that hands out warm git worktrees from a pool, made for coding agents. Its documentation is the readme of the repository. It installs with `npm install -g @lucleray/wt` ([npm](https://www.npmjs.com/package/@lucleray/wt)), and its skill for agents is on [skills.sh](https://skills.sh/lucleray/wt).
 - [ctrl](https://github.com/lucleray/ctrl): a desktop home for opencode sessions
 - [website](https://github.com/lucleray/website): the code of this site
 

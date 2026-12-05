@@ -4,7 +4,7 @@ This site has no account, no form, no ad and no cookie. It does not know who you
 
 ## What is counted
 
-Visits are counted with [Vercel Web Analytics](https://vercel.com/docs/analytics), and the speed of the pages is measured with [Vercel Speed Insights](https://vercel.com/docs/speed-insights). Both work without cookies, and neither follows a visitor from one site to another. They see the page that is visited, the site the visitor comes from, the city they are in, and their browser, operating system and kind of device.
+Visits are counted with Vercel Web Analytics, and the speed of the pages is measured with Vercel Speed Insights. Both work without cookies, and neither follows a visitor from one site to another. They see the page that is visited, the site the visitor comes from, the city they are in, and their browser, operating system and kind of device.
 
 Three more things are counted, without anything about who does them: the links that are clicked, the objects of the desk that are picked up, and the times the settings are opened.
 
